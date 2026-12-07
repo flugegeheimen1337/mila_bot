@@ -7,7 +7,7 @@
 *.dump
 backups/
 var/
-storage/
+/storage/
 uploads/
 logs/
 node_modules/
