@@ -17,7 +17,10 @@ export function HomePage() {
     <main className="screen">
       <div className="home-grid">
         <section>
-          <h1>Добро пожаловать в {settings?.app_name || "BAAV CASEBOOK"}</h1>
+          <h1>
+            Добро пожаловать
+            <span className="title-brand">в {settings?.app_name || "BAAV CASEBOOK"}</span>
+          </h1>
           <p className="lede">{settings?.app_subtitle}</p>
           <form className="search" action="/catalog">
             <SearchIcon />

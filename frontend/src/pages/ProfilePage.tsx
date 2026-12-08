@@ -19,7 +19,7 @@ export function ProfilePage() {
           <div className="profile-head">
             {me.photo_url ? <img className="avatar" src={me.photo_url} alt="" /> : <div className="avatar-fallback">{initials || "AB"}</div>}
             <div>
-              <h1 style={{ fontSize: 28 }}>{me.first_name} {me.last_name}</h1>
+              <h1>{me.first_name} {me.last_name}</h1>
               <div className="muted">{me.username ? `@${me.username}` : "Профессиональный аккаунт"}</div>
             </div>
           </div>

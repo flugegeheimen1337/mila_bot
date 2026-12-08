@@ -17,7 +17,7 @@ export function Shell() {
   return (
     <div className="app-frame">
       <aside className="side-nav">
-        <div className="wordmark" style={{ color: "#502638", marginBottom: 18 }}>
+        <div className="wordmark" style={{ marginBottom: 22 }}>
           BAAV <span>CASEBOOK</span>
         </div>
         {items.map((item) => (
@@ -34,7 +34,7 @@ export function Shell() {
           <button className="icon-btn" aria-label="Меню" onClick={() => setMenu(true)}>
             <MenuIcon />
           </button>
-          <div className="wordmark">{settings?.app_name || "BAAV CASEBOOK"}</div>
+          <div className="wordmark">BAAV <span>CASEBOOK</span></div>
           <button className="icon-btn" aria-label="Уведомления" onClick={() => navigate("/profile/settings")}>
             <BellIcon />
           </button>
