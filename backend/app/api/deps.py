@@ -75,5 +75,9 @@ async def limit_auth(request: Request) -> None:
     await enforce_rate_limit(f"rl:auth:{client_ip(request)}", 20, 60)
 
 
+async def limit_login_poll(request: Request) -> None:
+    await enforce_rate_limit(f"rl:loginpoll:{client_ip(request)}", 40, 60)
+
+
 async def limit_write(request: Request) -> None:
     await enforce_rate_limit(f"rl:write:{client_ip(request)}", 60, 60)

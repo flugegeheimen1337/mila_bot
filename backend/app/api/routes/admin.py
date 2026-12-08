@@ -11,7 +11,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_admin, get_stars_client, get_yookassa_client, limit_auth, require_any
+from app.api.deps import (
+    current_admin,
+    get_stars_client,
+    get_yookassa_client,
+    limit_auth,
+    limit_login_poll,
+    require_any,
+)
 from app.api.present import package_template, user_package
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -37,7 +44,14 @@ from app.models import (
 )
 from app.payments.service import refund_order
 from app.services.audit import write_audit
-from app.services.auth_service import dev_admin, ensure_admin_for_telegram, issue_admin_session
+from app.services.auth_service import (
+    consume_login_challenge,
+    create_login_challenge,
+    dev_admin,
+    ensure_admin_for_telegram,
+    issue_admin_session,
+    login_url,
+)
 from app.services.balance import adjust_package, grant_package, sum_balance
 from app.services.notifications import enqueue, render_template
 from app.services.sanitize import sanitize_html
@@ -60,6 +74,10 @@ class TelegramAdminIn(BaseModel):
     photo_url: str | None = None
     auth_date: int
     hash: str
+
+
+class BotCodeIn(BaseModel):
+    code: str = Field(min_length=8, max_length=64)
 
 
 class DevAdminIn(BaseModel):
@@ -190,6 +208,17 @@ async def admin_telegram(body: TelegramAdminIn, request: Request, db: AsyncSessi
     admin = await ensure_admin_for_telegram(db, profile)
     token = await issue_admin_session(db, admin, _agent(request))
     return {"token": token, "admin_id": str(admin.id)}
+
+
+@router.post("/auth/bot-link", dependencies=[Depends(limit_auth)])
+async def admin_bot_link(db: AsyncSession = Depends(get_db)):
+    row = await create_login_challenge(db, "admin")
+    return {"code": row.code, "url": login_url("admin", row.code)}
+
+
+@router.post("/auth/bot-link/poll", dependencies=[Depends(limit_login_poll)])
+async def admin_bot_link_poll(body: BotCodeIn, request: Request, db: AsyncSession = Depends(get_db)):
+    return await consume_login_challenge(db, body.code, "admin", _agent(request))
 
 
 @router.post("/auth/dev-login", dependencies=[Depends(limit_auth)])

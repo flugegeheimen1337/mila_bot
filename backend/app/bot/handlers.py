@@ -6,7 +6,7 @@ from html import escape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, PreCheckoutQuery, WebAppInfo
 from sqlalchemy import select
 
@@ -15,7 +15,7 @@ from app.core.database import SessionFactory
 from app.core.errors import AppError
 from app.models import NotificationTemplate
 from app.payments.service import fulfill_paid_order, validate_pre_checkout
-from app.services.auth_service import upsert_telegram_user
+from app.services.auth_service import approve_bot_login, upsert_telegram_user
 from app.services.notifications import render_template
 from app.services.settings_store import get_raw, text_setting
 
@@ -112,11 +112,44 @@ async def _reply(message: Message, text: str) -> None:
 
 
 @router.message(CommandStart())
-async def start(message: Message) -> None:
+async def start(message: Message, command: CommandObject) -> None:
+    args = (command.args or "").strip()
+    if len(args) > 8 and args[0] in {"u", "a"}:
+        await _confirm_browser_login(message, "admin" if args[0] == "a" else "user", args[1:])
+        return
     await _remember(message)
     name = message.from_user.first_name if message.from_user else ""
     text, _title = await _text("bot_start", {"first_name": name, "name_part": f", {name}" if name else ""})
     await _reply(message, text)
+
+
+async def _confirm_browser_login(message: Message, purpose: str, code: str) -> None:
+    user = message.from_user
+    if user is None:
+        return
+    async with SessionFactory() as session:
+        try:
+            await approve_bot_login(
+                session,
+                code,
+                {
+                    "id": user.id,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                    "username": user.username,
+                    "language_code": user.language_code,
+                },
+                purpose,
+            )
+            await session.commit()
+        except AppError as exc:
+            await session.rollback()
+            await message.answer(exc.message)
+            return
+    if purpose == "admin":
+        await message.answer("Вход в панель подтверждён. Вернитесь в браузер — страница откроется сама.")
+        return
+    await message.answer("Вход подтверждён. Вернитесь на страницу — она откроется сама.")
 
 
 @router.message(Command("help"))

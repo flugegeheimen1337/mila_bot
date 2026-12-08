@@ -21,6 +21,7 @@ textarea { min-height: 90px; }
 .row-head, .actions { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .card { margin-bottom: 12px; }
 .login { max-width: 420px; margin: 10vh auto; }
+.login a { display: flex; justify-content: center; text-decoration: none; background: #502638; color: white; border-radius: 12px; padding: 10px 14px; }
 .editor { background: white; border-radius: 16px; padding: 8px; }
 .toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .toolbar button { background: #e1ecef; color: #292529; }
