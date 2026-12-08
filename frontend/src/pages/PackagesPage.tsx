@@ -109,12 +109,17 @@ export function PackagesPage() {
       </div>
       {chosen?.provider === "yookassa" && (
         <label className="search" style={{ marginTop: 12 }}>
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email для чека" aria-label="Email для чека" />
+          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email для чека" aria-label="Email для чека" />
+          <small className="muted">Магазин отправляет чек на эту почту. Без неё оплата не создаётся.</small>
         </label>
       )}
       {chosen?.provider === "mock" && <p className="muted">Тестовая оплата доступна только в среде разработки и не списывает деньги.</p>}
       <div className="sticky-action">
-        <button className="btn-primary" disabled={!current || !chosen || buy.isPending} onClick={() => buy.mutate()}>
+        <button
+          className="btn-primary"
+          disabled={!current || !chosen || buy.isPending || (chosen?.provider === "yookassa" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
+          onClick={() => buy.mutate()}
+        >
           {buy.isPending ? "Создаём счёт..." : `Оплатить ${price}`}
         </button>
       </div>
