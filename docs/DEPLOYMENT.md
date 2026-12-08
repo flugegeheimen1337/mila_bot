@@ -15,9 +15,17 @@ sudo usermod -aG docker "$USER"
 
 ## Домен и сертификат
 
-Создайте A-записи `app`, `admin` и `api` на адрес сервера. Замените имена в `infrastructure/nginx/prod.conf`. Сертификат Let's Encrypt кладётся в `infrastructure/certs/fullchain.pem` и `privkey.pem`. Каталог сертификатов не коммитится.
+Пока своего домена нет, в `APP_DOMAIN` ставится имя, которое само указывает на IP сервера, например `baav.<ip>.sslip.io`. Сайт и Mini App открываются по `https://APP_DOMAIN`. Панель — по `https://APP_DOMAIN:8443`, на том же имени, чтобы один домен в BotFather подходил и к сайту, и к панели.
 
-Пока сертификата нет, внешний Nginx не запустится: конфиг сразу слушает 443. Для первого выпуска можно временно оставить только блок 80 и HTTP-01, затем вернуть TLS.
+```bash
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+```
+
+Caddy сам получает сертификат Let's Encrypt. Снаружи открыты 22, 80, 443 и 8443. PostgreSQL и Redis в интернет не публикуются.
+
+Когда появится свой домен, замените `APP_DOMAIN`, `APP_PUBLIC_URL`, `ADMIN_PUBLIC_URL` и `API_DOMAIN`, пересоздайте контейнеры и укажите новое имя в BotFather командой `/setdomain`. В ЮKassa webhook должен смотреть на `https://<домен>/api/payments/yookassa/webhook`.
+
+Файл `infrastructure/nginx/prod.conf` остаётся для схемы с тремя отдельными именами `app`, `admin` и `api` и сертификатом в `infrastructure/certs`. Этот каталог не коммитится. Пока сертификата нет, этот Nginx не запустится: конфиг сразу слушает 443.
 
 ## Первый запуск
 

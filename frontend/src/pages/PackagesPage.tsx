@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { ApiError, api } from "../lib/api";
 import { creditsLabel, formatMoney, monthsLabel } from "../lib/format";
+import { paymentMethods } from "../lib/payments";
 import type { Offer, Order } from "../types";
 
 export function PackagesPage() {
@@ -20,17 +21,17 @@ export function PackagesPage() {
   const [message, setMessage] = useState("");
   const current = offers.data?.items.find((item) => item.id === (selected || recommended)) || offers.data?.items[0];
   const insideTelegram = Boolean(window.Telegram?.WebApp?.initData);
-  const methods = useMemo(() => {
-    const features = settings?.features;
-    const list: { id: string; provider: "stars" | "yookassa" | "mock"; method?: "bank_card" | "sbp"; label: string }[] = [];
-    if (insideTelegram && features?.stars) list.push({ id: "stars", provider: "stars", label: "Telegram Stars" });
-    if (!insideTelegram && features?.yookassa) {
-      list.push({ id: "card", provider: "yookassa", method: "bank_card", label: "Банковская карта" });
-      list.push({ id: "sbp", provider: "yookassa", method: "sbp", label: "СБП" });
-    }
-    if (features?.mock_payments) list.push({ id: "mock", provider: "mock", label: "Тестовая оплата" });
-    return list;
-  }, [insideTelegram, settings]);
+  const methods = useMemo(
+    () =>
+      paymentMethods({
+        insideTelegram,
+        starsEnabled: Boolean(settings?.features.stars),
+        yookassaEnabled: Boolean(settings?.features.yookassa),
+        mockEnabled: Boolean(settings?.features.mock_payments),
+        priceXtr: current?.price_xtr || 0,
+      }),
+    [current?.price_xtr, insideTelegram, settings],
+  );
   const [method, setMethod] = useState(methods[0]?.id || "");
   const chosen = methods.find((item) => item.id === method) || methods[0];
 
@@ -108,12 +109,17 @@ export function PackagesPage() {
       </div>
       {chosen?.provider === "yookassa" && (
         <label className="search" style={{ marginTop: 12 }}>
-          <input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email для чека" aria-label="Email для чека" />
+          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email для чека" aria-label="Email для чека" />
+          <small className="muted">Магазин отправляет чек на эту почту. Без неё оплата не создаётся.</small>
         </label>
       )}
       {chosen?.provider === "mock" && <p className="muted">Тестовая оплата доступна только в среде разработки и не списывает деньги.</p>}
       <div className="sticky-action">
-        <button className="btn-primary" disabled={!current || !chosen || buy.isPending} onClick={() => buy.mutate()}>
+        <button
+          className="btn-primary"
+          disabled={!current || !chosen || buy.isPending || (chosen?.provider === "yookassa" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
+          onClick={() => buy.mutate()}
+        >
           {buy.isPending ? "Создаём счёт..." : `Оплатить ${price}`}
         </button>
       </div>
