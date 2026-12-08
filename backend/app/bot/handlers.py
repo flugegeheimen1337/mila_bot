@@ -7,7 +7,14 @@ from html import escape
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, PreCheckoutQuery, WebAppInfo
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    PreCheckoutQuery,
+    ReplyKeyboardRemove,
+    WebAppInfo,
+)
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -102,13 +109,25 @@ async def _remember(message: Message) -> None:
         await session.commit()
 
 
-async def _reply(message: Message, text: str) -> None:
-    body = _with_site_link(text)
+async def _answer(message: Message, text: str, keyboard: InlineKeyboardMarkup | None) -> None:
+    """Drop a reply keyboard left by the previous bot, then attach the current inline button."""
     try:
-        await message.answer(body, reply_markup=await _keyboard(), parse_mode="HTML")
+        sent = await message.answer(text, reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
     except TelegramBadRequest:
         logger.warning("bot_reply_without_keyboard")
-        await message.answer(body, parse_mode="HTML")
+        await message.answer(text, parse_mode="HTML")
+        return
+    if keyboard is None:
+        return
+    try:
+        await sent.edit_reply_markup(reply_markup=keyboard)
+    except TelegramBadRequest:
+        logger.warning("bot_inline_keyboard_failed")
+        await message.answer("Открыть базу можно кнопкой ниже.", reply_markup=keyboard)
+
+
+async def _reply(message: Message, text: str) -> None:
+    await _answer(message, _with_site_link(text), await _keyboard())
 
 
 @router.message(CommandStart())
@@ -144,12 +163,12 @@ async def _confirm_browser_login(message: Message, purpose: str, code: str) -> N
             await session.commit()
         except AppError as exc:
             await session.rollback()
-            await message.answer(exc.message)
+            await _answer(message, exc.message, None)
             return
     if purpose == "admin":
-        await message.answer("Вход в панель подтверждён. Вернитесь в браузер — страница откроется сама.")
+        await _answer(message, "Вход в панель подтверждён. Вернитесь в браузер — страница откроется сама.", None)
         return
-    await message.answer("Вход подтверждён. Вернитесь на страницу — она откроется сама.")
+    await _answer(message, "Вход подтверждён. Вернитесь на страницу — она откроется сама.", None)
 
 
 @router.message(Command("help"))
@@ -211,3 +230,12 @@ async def successful_payment(message: Message) -> None:
                 return
             logger.error("stars_fulfill_failed", extra={"code": exc.code})
             raise
+
+
+@router.message()
+async def replace_legacy_menu(message: Message) -> None:
+    """Any old reply-keyboard button sends its label as a message. Answer and remove that menu."""
+    await _remember(message)
+    name = message.from_user.first_name if message.from_user else ""
+    text, _title = await _text("bot_start", {"first_name": name, "name_part": f", {name}" if name else ""})
+    await _reply(message, text)
