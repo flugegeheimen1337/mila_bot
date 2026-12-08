@@ -52,7 +52,7 @@ export function CatalogPage() {
         <div className="list">
           {roots.map((item) => (
             <Link key={item.id} to={`/catalog/${item.slug}`} className="row">
-              <div className="thumb" />
+              <div className="thumb thumb-mark" aria-hidden="true">{item.title.trim().slice(0, 1)}</div>
               <span>
                 <strong>{item.title}</strong>
                 <small style={{ display: "block" }}>{item.description}</small>
@@ -67,7 +67,7 @@ export function CatalogPage() {
           {materials.data?.items.length === 0 && <div className="empty">Ничего не найдено. Попробуйте другое слово или категорию.</div>}
           {materials.data?.items.map((item) => (
             <Link key={item.id} to={`/material/${item.id}`} className="row">
-              {item.cover_url ? <img className="thumb" src={item.cover_url} alt="" /> : <div className="thumb" />}
+              {item.cover_url ? <img className="thumb" src={item.cover_url} alt="" /> : <div className="thumb thumb-mark" aria-hidden="true">{item.title.trim().slice(0, 1)}</div>}
               <span>
                 <strong>{item.title}</strong>
                 <small style={{ display: "block" }}>{item.has_access ? "Уже в библиотеке" : item.category?.title}</small>
