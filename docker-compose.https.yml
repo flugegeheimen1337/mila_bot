@@ -1,0 +1,31 @@
+# TLS edge in front of the running stack.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+# APP_DOMAIN in .env is the public hostname. The admin panel is the same host on port 8443,
+# so one BotFather domain covers the site and the panel.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8443:8443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - admin
+      - api
+
+  bot:
+    environment:
+      BOT_MODE: webhook
+
+volumes:
+  caddy_data:
+  caddy_config:
