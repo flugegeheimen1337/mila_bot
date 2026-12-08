@@ -2,8 +2,10 @@
 
 import logging
 import uuid
+from html import escape
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, PreCheckoutQuery, WebAppInfo
 from sqlalchemy import select
@@ -13,6 +15,7 @@ from app.core.database import SessionFactory
 from app.core.errors import AppError
 from app.models import NotificationTemplate
 from app.payments.service import fulfill_paid_order, validate_pre_checkout
+from app.services.auth_service import upsert_telegram_user
 from app.services.notifications import render_template
 from app.services.settings_store import get_raw, text_setting
 
@@ -52,8 +55,9 @@ async def _keyboard() -> InlineKeyboardMarkup | None:
         if support_template:
             support_title = support_template.title
     buttons = []
-    if settings.app_public_url:
-        buttons.append([InlineKeyboardButton(text=open_title, web_app=WebAppInfo(url=settings.app_public_url))])
+    open_button = site_button(settings.app_public_url, open_title)
+    if open_button is not None:
+        buttons.append([open_button])
     if support_url:
         buttons.append([InlineKeyboardButton(text=support_title, url=support_url)])
     if not buttons:
@@ -61,23 +65,72 @@ async def _keyboard() -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
+def site_button(url: str, title: str) -> InlineKeyboardButton | None:
+    """Telegram accepts a Mini App button only for https. An http address is an ordinary link."""
+    cleaned = url.strip()
+    if cleaned.startswith("https://"):
+        return InlineKeyboardButton(text=title, web_app=WebAppInfo(url=cleaned))
+    if cleaned.startswith("http://"):
+        return InlineKeyboardButton(text=title, url=cleaned)
+    return None
+
+
+def _with_site_link(text: str) -> str:
+    url = get_settings().app_public_url.strip()
+    if not url.startswith("http"):
+        return text
+    safe = escape(url, quote=True)
+    return f'{text}\n\n<a href="{safe}">Открыть базу знаний</a>'
+
+
+async def _remember(message: Message) -> None:
+    user = message.from_user
+    if user is None:
+        return
+    logger.info("bot_user telegram_id=%s", user.id)
+    async with SessionFactory() as session:
+        await upsert_telegram_user(
+            session,
+            {
+                "id": user.id,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "username": user.username,
+                "language_code": user.language_code,
+            },
+        )
+        await session.commit()
+
+
+async def _reply(message: Message, text: str) -> None:
+    body = _with_site_link(text)
+    try:
+        await message.answer(body, reply_markup=await _keyboard(), parse_mode="HTML")
+    except TelegramBadRequest:
+        logger.warning("bot_reply_without_keyboard")
+        await message.answer(body, parse_mode="HTML")
+
+
 @router.message(CommandStart())
 async def start(message: Message) -> None:
+    await _remember(message)
     name = message.from_user.first_name if message.from_user else ""
     text, _title = await _text("bot_start", {"first_name": name, "name_part": f", {name}" if name else ""})
-    await message.answer(text, reply_markup=await _keyboard(), parse_mode="HTML")
+    await _reply(message, text)
 
 
 @router.message(Command("help"))
 async def help_command(message: Message) -> None:
+    await _remember(message)
     text, _title = await _text("bot_help")
-    await message.answer(text, reply_markup=await _keyboard(), parse_mode="HTML")
+    await _reply(message, text)
 
 
 @router.message(Command("paysupport"))
 async def paysupport(message: Message) -> None:
+    await _remember(message)
     text, _title = await _text("bot_paysupport")
-    await message.answer(text, parse_mode="HTML")
+    await _reply(message, text)
 
 
 @router.pre_checkout_query()
