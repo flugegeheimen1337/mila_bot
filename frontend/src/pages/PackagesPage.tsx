@@ -108,7 +108,7 @@ export function PackagesPage() {
         ))}
       </div>
       {chosen?.provider === "yookassa" && (
-        <label className="search" style={{ marginTop: 12 }}>
+        <label className="email-field">
           <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email для чека" aria-label="Email для чека" />
           <small className="muted">Магазин отправляет чек на эту почту. Без неё оплата не создаётся.</small>
         </label>

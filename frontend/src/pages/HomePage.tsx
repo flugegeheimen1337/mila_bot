@@ -15,7 +15,7 @@ export function HomePage() {
   const active = me?.packages.filter((item) => item.status === "active" && item.credits_remaining > 0)[0];
   return (
     <main className="screen">
-      <div className="home-grid">
+      <div className={`home-grid ${materials.data?.items.length ? "" : "single"}`}>
         <section>
           <h1>
             Добро пожаловать
@@ -45,7 +45,7 @@ export function HomePage() {
             </div>
           )}
         </section>
-        <section>
+        {(materials.isLoading || (materials.data?.items.length ?? 0) > 0) && <section>
           <div className="section-head">
             <h2>Популярные темы</h2>
             <Link to="/catalog">Смотреть все</Link>
@@ -62,7 +62,7 @@ export function HomePage() {
               </Link>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
     </main>
   );

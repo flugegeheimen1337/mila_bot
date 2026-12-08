@@ -31,7 +31,7 @@ export function Shell() {
       </aside>
       <div>
         <header className="topbar">
-          <button className="icon-btn" aria-label="Меню" onClick={() => setMenu(true)}>
+          <button className="icon-btn menu-btn" aria-label="Меню" onClick={() => setMenu(true)}>
             <MenuIcon />
           </button>
           <div className="wordmark">BAAV <span>CASEBOOK</span></div>
