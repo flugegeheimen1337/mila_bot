@@ -1,0 +1,580 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormEvent, useState } from "react";
+import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
+
+import { ApiError, api, clearToken, getToken, saveToken } from "./api";
+import { RichEditor } from "./editor";
+
+type Material = {
+  id: string;
+  title: string;
+  slug: string;
+  status: string;
+  summary: string;
+  category_id: string;
+  content_outline: string;
+  body_html: string;
+  is_featured: boolean;
+  tag_names: string[];
+  media: { id: string; file_id: string; kind: string; caption: string; url: string }[];
+  cover_file_id: string | null;
+};
+
+const links = [
+  ["/", "Главная"],
+  ["/materials", "Материалы"],
+  ["/categories", "Категории"],
+  ["/packages", "Тарифы"],
+  ["/users", "Пользователи"],
+  ["/payments", "Платежи"],
+  ["/notifications", "Уведомления"],
+  ["/settings", "Настройки"],
+];
+
+export function App() {
+  const [token, setToken] = useState(getToken());
+  if (!token) return <Login onSuccess={setToken} />;
+  return (
+    <div className="layout">
+      <aside>
+        <strong>BAAV CASEBOOK</strong>
+        <p>Административная панель</p>
+        {links.map(([to, label]) => (
+          <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
+            {label}
+          </NavLink>
+        ))}
+        <button
+          onClick={() => {
+            clearToken();
+            setToken(null);
+          }}
+        >
+          Выйти
+        </button>
+      </aside>
+      <main>
+        <Routes>
+          <Route index element={<Dashboard />} />
+          <Route path="materials" element={<Materials />} />
+          <Route path="materials/:id" element={<MaterialEditor />} />
+          <Route path="categories" element={<Categories />} />
+          <Route path="packages" element={<Packages />} />
+          <Route path="users" element={<Users />} />
+          <Route path="users/:id" element={<UserCard />} />
+          <Route path="payments" element={<Payments />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
+
+function Login({ onSuccess }: { onSuccess: (token: string) => void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const result = await api<{ token: string }>("/api/admin/auth/dev-login", {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      });
+      saveToken(result.token);
+      onSuccess(result.token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Не удалось войти");
+    }
+  }
+  return (
+    <form className="login" onSubmit={submit}>
+      <h1>Вход в панель</h1>
+      <p>В разработке можно войти паролем из ADMIN_DEV_PASSWORD. На сервере вход будет через Telegram Login для идентификаторов из ADMIN_TELEGRAM_IDS.</p>
+      <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Пароль" />
+      <button type="submit">Войти</button>
+      {error && <p className="error">{error}</p>}
+    </form>
+  );
+}
+
+function Dashboard() {
+  const data = useQuery({ queryKey: ["dashboard"], queryFn: () => api<Record<string, unknown>>("/api/admin/dashboard") });
+  const dash = data.data as {
+    users?: number;
+    active_users?: number;
+    purchases?: number;
+    opened_materials?: number;
+    revenue?: { currency: string; amount_minor: number }[];
+    recent_payments?: { id: string; package: string; amount_minor: number; currency: string; status: string; user_name: string }[];
+  } | undefined;
+  if (!dash) return <p>Загрузка...</p>;
+  return (
+    <section>
+      <h1>Главная</h1>
+      <div className="stats">
+        <Card label="Пользователи" value={dash.users} />
+        <Card label="Активные за 30 дней" value={dash.active_users} />
+        <Card label="Покупки" value={dash.purchases} />
+        <Card label="Открытые материалы" value={dash.opened_materials} />
+      </div>
+      <h2>Выручка по валютам</h2>
+      <ul>
+        {(dash.revenue || []).map((row) => (
+          <li key={row.currency}>{row.currency}: {row.currency === "RUB" ? `${row.amount_minor / 100} ₽` : `${row.amount_minor} Stars`}</li>
+        ))}
+        {(dash.revenue || []).length === 0 && <li>Пока нет оплат</li>}
+      </ul>
+      <h2>Последние платежи</h2>
+      {(dash.recent_payments || []).map((row) => (
+        <p key={row.id}>
+          {row.user_name} · {row.package} · {row.currency === "RUB" ? `${(row.amount_minor / 100).toLocaleString("ru-RU")} ₽` : `${row.amount_minor} Stars`} · {row.status}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function Card({ label, value }: { label: string; value?: number }) {
+  return <div className="stat"><span>{label}</span><strong>{value ?? "—"}</strong></div>;
+}
+
+function Materials() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: ["materials"], queryFn: () => api<{ items: Material[] }>("/api/admin/materials") });
+  const categories = useQuery({ queryKey: ["categories"], queryFn: () => api<{ items: { id: string; title: string }[] }>("/api/admin/categories") });
+  const create = useMutation({
+    mutationFn: () =>
+      api<{ id: string }>("/api/admin/materials", {
+        method: "POST",
+        body: JSON.stringify({
+          title: "Новый материал",
+          category_id: categories.data?.items[0]?.id,
+          summary: "",
+          content_outline: "",
+          body_html: "<p></p>",
+          tag_names: [],
+        }),
+      }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["materials"] });
+      navigate(`/materials/${result.id}`);
+    },
+  });
+  return (
+    <section>
+      <header className="row-head"><h1>Материалы</h1><button onClick={() => create.mutate()} disabled={!categories.data?.items.length}>Создать</button></header>
+      {!categories.data?.items.length && <p>Сначала создайте категорию.</p>}
+      {list.data?.items.map((item) => (
+        <button key={item.id} className="line" onClick={() => navigate(`/materials/${item.id}`)}>
+          <b>{item.title}</b> <span>{item.status}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function MaterialEditor() {
+  const { id = "" } = useParams();
+  const queryClient = useQueryClient();
+  const material = useQuery({
+    queryKey: ["material", id],
+    queryFn: () => api<Material>(`/api/admin/materials/${id}`),
+  });
+  const categories = useQuery({ queryKey: ["categories"], queryFn: () => api<{ items: { id: string; title: string }[] }>("/api/admin/categories") });
+  const [draft, setDraft] = useState<Material | null>(null);
+  const [message, setMessage] = useState("");
+  const current = draft || material.data;
+  function patch(partial: Partial<Material>) {
+    setDraft((prev) => ({ ...(prev || material.data!), ...partial }));
+  }
+  async function persist() {
+    await api(`/api/admin/materials/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        title: current?.title,
+        category_id: current?.category_id,
+        summary: current?.summary,
+        content_outline: current?.content_outline,
+        body_html: current?.body_html,
+        tag_names: current?.tag_names || [],
+        is_featured: current?.is_featured,
+      }),
+    });
+  }
+  const save = useMutation({
+    mutationFn: persist,
+    onSuccess: () => {
+      setMessage("Черновик сохранён");
+      queryClient.invalidateQueries({ queryKey: ["material", id] });
+    },
+  });
+  async function upload(file: File, kind: string) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("kind", kind);
+    await api(`/api/admin/materials/${id}/media`, { method: "POST", body });
+    queryClient.invalidateQueries({ queryKey: ["material", id] });
+  }
+  async function publish() {
+    try {
+      await persist();
+      const result = await api<{ warnings: string[] }>(`/api/admin/materials/${id}/publish`, {
+        method: "POST",
+        body: JSON.stringify({ confirm_consent: true }),
+      });
+      setMessage(result.warnings.length ? result.warnings.join(" ") : "Опубликовано");
+      patch({ status: "published" });
+      queryClient.invalidateQueries({ queryKey: ["material", id] });
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Не опубликовано");
+    }
+  }
+  if (!current) return <p>Загрузка...</p>;
+  return (
+    <section>
+      <header className="row-head">
+        <h1>Карточка</h1>
+        <span>{current.status}</span>
+      </header>
+      <label>Название<input value={current.title} onChange={(event) => patch({ title: event.target.value })} /></label>
+      <label>Категория
+        <select value={current.category_id} onChange={(event) => patch({ category_id: event.target.value })}>
+          {categories.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </label>
+      <label>Краткое описание, 300–500 знаков ({current.summary.length})
+        <textarea value={current.summary} onChange={(event) => patch({ summary: event.target.value })} />
+      </label>
+      <label>Что входит в разбор
+        <textarea value={current.content_outline} onChange={(event) => patch({ content_outline: event.target.value })} />
+      </label>
+      <label>Теги через запятую
+        <input value={(current.tag_names || []).join(", ")} onChange={(event) => patch({ tag_names: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} />
+      </label>
+      <RichEditor value={current.body_html} onChange={(html) => patch({ body_html: html })} />
+      <div
+        className="drop"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const file = event.dataTransfer.files[0];
+          if (file) upload(file, file.type.startsWith("video/") ? "video" : "image");
+        }}
+      >
+        Перетащите фото или видео сюда
+        <input type="file" accept="image/*,video/mp4,video/webm" onChange={(event) => event.target.files?.[0] && upload(event.target.files[0], "image")} />
+        <input type="file" accept="image/*" onChange={(event) => event.target.files?.[0] && upload(event.target.files[0], "cover")} />
+        <small>Второе поле — обложка</small>
+      </div>
+      <div className="media">
+        {current.media?.map((item) => (
+          <figure key={item.id}>
+            {item.kind === "video" ? <video src={item.url} controls /> : <img src={item.url} alt={item.caption} />}
+            <figcaption>{item.kind}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="preview">
+        <h2>Предпросмотр</h2>
+        <article dangerouslySetInnerHTML={{ __html: current.body_html }} />
+      </div>
+      <div className="actions">
+        <button onClick={() => save.mutate()}>Сохранить</button>
+        <button onClick={publish}>Опубликовать</button>
+        <button
+          onClick={async () => {
+            await api(`/api/admin/materials/${id}/archive`, { method: "POST" });
+            patch({ status: "archived" });
+            setMessage("Материал в архиве. Уже открывшие его сохраняют доступ.");
+          }}
+        >
+          В архив
+        </button>
+        <button
+          onClick={async () => {
+            await api(`/api/admin/materials/${id}/unpublish`, { method: "POST" });
+            patch({ status: "draft" });
+            setMessage("Снято с публикации. Купленный доступ сохранён.");
+          }}
+        >
+          Снять с публикации
+        </button>
+      </div>
+      <p>Публикация подтверждает, что материал согласован и не содержит лишних персональных данных. Архив скрывает карточку из каталога, но не забирает её у тех, кто уже открыл.</p>
+      {message && <p className="ok">{message}</p>}
+      {save.isError && <p className="error">{(save.error as Error).message}</p>}
+    </section>
+  );
+}
+
+function Categories() {
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: ["categories"], queryFn: () => api<{ items: { id: string; title: string; description: string; is_archived: boolean; parent_id: string | null }[] }>("/api/admin/categories") });
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  return (
+    <section>
+      <h1>Категории</h1>
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          await api("/api/admin/categories", { method: "POST", body: JSON.stringify({ title, description }) });
+          setTitle("");
+          setDescription("");
+          queryClient.invalidateQueries({ queryKey: ["categories"] });
+        }}
+      >
+        <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Название" required />
+        <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Описание" />
+        <button>Добавить</button>
+      </form>
+      {list.data?.items.map((item, index, items) => (
+        <div key={item.id} className="line">
+          <b>{item.parent_id ? "— " : ""}{item.title}</b>
+          <span>{item.is_archived ? "архив" : "активна"}</span>
+          <button
+            onClick={async () => {
+              const ids = items.map((row) => row.id);
+              const swap = index === 0 ? 1 : index - 1;
+              [ids[index], ids[swap]] = [ids[swap], ids[index]];
+              await api("/api/admin/categories/reorder", { method: "POST", body: JSON.stringify({ ids }) });
+              queryClient.invalidateQueries({ queryKey: ["categories"] });
+            }}
+          >
+            Выше
+          </button>
+          <button onClick={() => api(`/api/admin/categories/${item.id}/archive`, { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["categories"] }))}>В архив</button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Packages() {
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    queryKey: ["admin-packages"],
+    queryFn: () => api<{ items: { id: string; title: string; credits: number; price_rub_kopecks: number; price_xtr: number; duration_months: number; is_active: boolean; is_recommended: boolean; description: string; sort_order: number }[] }>("/api/admin/packages"),
+  });
+  return (
+    <section>
+      <h1>Тарифы</h1>
+      <p>Изменение тарифа не меняет уже купленные пакеты: у покупки хранится снимок условий.</p>
+      {list.data?.items.map((item) => (
+        <form
+          key={item.id}
+          className="card"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            await api(`/api/admin/packages/${item.id}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                title: form.get("title"),
+                description: item.description,
+                credits_count: Number(form.get("credits")),
+                price_rub_kopecks: Number(form.get("rub")),
+                price_xtr: Number(form.get("xtr")),
+                duration_months: Number(form.get("months")),
+                is_active: form.get("active") === "on",
+                is_recommended: form.get("recommended") === "on",
+                sort_order: item.sort_order,
+              }),
+            });
+            queryClient.invalidateQueries({ queryKey: ["admin-packages"] });
+          }}
+        >
+          <input name="title" defaultValue={item.title} />
+          <label>Разборы <input name="credits" type="number" defaultValue={item.credits} /></label>
+          <label>Цена, копейки <input name="rub" type="number" defaultValue={item.price_rub_kopecks} /></label>
+          <label>Stars <input name="xtr" type="number" defaultValue={item.price_xtr} /></label>
+          <label>Месяцев <input name="months" type="number" defaultValue={item.duration_months} /></label>
+          <label><input name="active" type="checkbox" defaultChecked={item.is_active} /> Активен</label>
+          <label><input name="recommended" type="checkbox" defaultChecked={item.is_recommended} /> Рекомендуем</label>
+          <button>Сохранить</button>
+        </form>
+      ))}
+    </section>
+  );
+}
+
+function Users() {
+  const [q, setQ] = useState("");
+  const navigate = useNavigate();
+  const list = useQuery({
+    queryKey: ["users", q],
+    queryFn: () => api<{ items: { id: string; first_name: string; username: string | null; telegram_id: number; is_blocked: boolean }[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`),
+  });
+  return (
+    <section>
+      <h1>Пользователи</h1>
+      <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Имя, username или Telegram ID" />
+      {list.data?.items.map((item) => (
+        <button key={item.id} className="line" onClick={() => navigate(`/users/${item.id}`)}>
+          <b>{item.first_name}</b> <span>{item.username ? `@${item.username}` : item.telegram_id} {item.is_blocked ? "· блок" : ""}</span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+function UserCard() {
+  const { id = "" } = useParams();
+  const queryClient = useQueryClient();
+  const user = useQuery({ queryKey: ["user", id], queryFn: () => api<Record<string, unknown>>(`/api/admin/users/${id}`) });
+  const [reason, setReason] = useState("Корректировка по обращению");
+  const [credits, setCredits] = useState(1);
+  const [error, setError] = useState("");
+  const data = user.data as { first_name?: string; balance?: number; is_blocked?: boolean; packages?: { id: string; title: string; credits_remaining: number; status: string }[] } | undefined;
+  if (!data) return <p>Загрузка...</p>;
+  return (
+    <section>
+      <h1>{String(data.first_name)}</h1>
+      <p>Баланс: {String(data.balance)}. {data.is_blocked ? "Заблокирован" : "Активен"}</p>
+      <label>Причина<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <label>Разборы<input type="number" value={credits} onChange={(event) => setCredits(Number(event.target.value))} /></label>
+      <button
+        onClick={async () => {
+          try {
+            await api(`/api/admin/users/${id}/credits`, { method: "POST", body: JSON.stringify({ credits, duration_months: 1, reason }) });
+            setError("");
+            queryClient.invalidateQueries({ queryKey: ["user", id] });
+          } catch (reasonError) {
+            setError(reasonError instanceof ApiError ? reasonError.message : "Ошибка");
+          }
+        }}
+      >
+        Начислить
+      </button>
+      <button
+        onClick={() =>
+          api(`/api/admin/users/${id}/block`, { method: "POST", body: JSON.stringify({ blocked: !data.is_blocked, reason }) }).then(() =>
+            queryClient.invalidateQueries({ queryKey: ["user", id] }),
+          )
+        }
+      >
+        {data.is_blocked ? "Разблокировать" : "Заблокировать"}
+      </button>
+      {(data.packages || []).map((item) => (
+        <p key={item.id}>{item.title}: {item.credits_remaining} · {item.status}</p>
+      ))}
+      {error && <p className="error">{error}</p>}
+    </section>
+  );
+}
+
+function Payments() {
+  const list = useQuery({
+    queryKey: ["payments"],
+    queryFn: () => api<{ items: { id: string; user_name: string; package: string; amount_minor: number; currency: string; status: string; provider: string; created_at: string }[] }>("/api/admin/payments"),
+  });
+  return (
+    <section>
+      <header className="row-head">
+        <h1>Платежи</h1>
+        <button
+          onClick={async () => {
+            const response = await fetch("/api/admin/payments/export", {
+              headers: { Authorization: `Bearer ${getToken()}` },
+            });
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "payments.csv";
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          Скачать CSV
+        </button>
+      </header>
+      {list.data?.items.map((item) => (
+        <p key={item.id}>{item.created_at.slice(0, 16)} · {item.user_name} · {item.package} · {item.amount_minor} {item.currency} · {item.provider} · {item.status}</p>
+      ))}
+    </section>
+  );
+}
+
+function Notifications() {
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    queryKey: ["templates"],
+    queryFn: () => api<{ items: { code: string; title: string; body: string; is_active: boolean }[] }>("/api/admin/notification-templates"),
+  });
+  const [preview, setPreview] = useState("");
+  return (
+    <section>
+      <h1>Уведомления</h1>
+      {list.data?.items.map((item) => (
+        <form
+          key={item.code}
+          className="card"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            await api(`/api/admin/notification-templates/${item.code}`, {
+              method: "PATCH",
+              body: JSON.stringify({ title: form.get("title"), body: form.get("body"), is_active: form.get("active") === "on" }),
+            });
+            queryClient.invalidateQueries({ queryKey: ["templates"] });
+          }}
+        >
+          <strong>{item.code}</strong>
+          <input name="title" defaultValue={item.title} />
+          <textarea name="body" defaultValue={item.body} />
+          <label><input name="active" type="checkbox" defaultChecked={item.is_active} /> Активен</label>
+          <button>Сохранить текст</button>
+        </form>
+      ))}
+      <button
+        onClick={async () => {
+          const result = await api<{ recipients: number; text: string }>("/api/admin/broadcasts", {
+            method: "POST",
+            body: JSON.stringify({ template_code: "notify_new_material", preview_only: true }),
+          });
+          setPreview(`Получателей: ${result.recipients}. ${result.text}`);
+        }}
+      >
+        Предпросмотр рассылки о новом материале
+      </button>
+      {preview && <p>{preview}</p>}
+    </section>
+  );
+}
+
+function Settings() {
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => api<Record<string, { value?: string; html?: string; title?: string }>>("/api/admin/settings") });
+  const [message, setMessage] = useState("");
+  async function save(key: string, value: object) {
+    await api(`/api/admin/settings/${key}`, { method: "PATCH", body: JSON.stringify(value) });
+    setMessage("Сохранено");
+  }
+  const data = settings.data;
+  if (!data) return <p>Загрузка...</p>;
+  return (
+    <section>
+      <h1>Настройки</h1>
+      <p>Секретные ключи здесь не редактируются. Они задаются в переменных окружения сервера.</p>
+      <label>Название
+        <input defaultValue={data.app_name?.value || ""} onBlur={(event) => save("app_name", { value: event.target.value })} />
+      </label>
+      <label>Подзаголовок
+        <textarea defaultValue={data.app_subtitle?.value || ""} onBlur={(event) => save("app_subtitle", { value: event.target.value })} />
+      </label>
+      <label>Контакт поддержки
+        <input defaultValue={data.support_contact?.value || ""} onBlur={(event) => save("support_contact", { value: event.target.value })} />
+      </label>
+      <label>Ссылка поддержки
+        <input defaultValue={data.support_url?.value || ""} onBlur={(event) => save("support_url", { value: event.target.value })} />
+      </label>
+      <label>Пользовательское соглашение
+        <textarea defaultValue={data.legal_terms?.html || ""} onBlur={(event) => save("legal_terms", { title: "Пользовательское соглашение", html: event.target.value })} />
+      </label>
+      {message && <p className="ok">{message}</p>}
+    </section>
+  );
+}

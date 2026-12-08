@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: baav
+          POSTGRES_PASSWORD: baav
+          POSTGRES_DB: baav_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U baav -d baav_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - run: pytest -q
+        working-directory: backend
+        env:
+          APP_ENV: development
+          DATABASE_URL: postgresql+psycopg://baav:baav@127.0.0.1:5432/baav_test
+          REDIS_URL: redis://127.0.0.1:6379/1
+          JWT_SECRET: ci-session-secret
+          BOT_TOKEN: "123456789:AAEtestTokenForUnitTestsOnly"
+          ADMIN_DEV_PASSWORD: test-admin-password
+          MOCK_PAYMENTS_ENABLED: "true"
+          STORAGE_PATH: /tmp/baav-ci-storage
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+
+  admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+        working-directory: admin
+      - run: npm test
+        working-directory: admin
+      - run: npm run build
+        working-directory: admin
