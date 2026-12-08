@@ -45,7 +45,7 @@ async def reset() -> None:
                   user_favorites, user_library, balance_transactions, user_packages,
                   payments, orders, material_tags, material_media, materials, tags,
                   categories, stored_files, admin_audit_logs, admin_sessions,
-                  user_sessions, users, admins, notification_templates,
+                  user_sessions, login_challenges, users, admins, notification_templates,
                   package_templates, app_settings, roles
                 RESTART IDENTITY CASCADE
                 """

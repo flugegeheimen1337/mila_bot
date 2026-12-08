@@ -569,6 +569,49 @@ def test_backup_roundtrip(tmp_path):
     subprocess.check_call(["pg_restore", "-l", str(dump)], env=env)
 
 
+async def test_browser_login_through_the_bot(client):
+    created = await client.post("/api/auth/bot-link")
+    assert created.status_code == 200, created.text
+    code = created.json()["code"]
+    assert created.json()["url"].endswith(f"?start=u{code}")
+    waiting = await client.post("/api/auth/bot-link/poll", json={"code": code})
+    assert waiting.json()["status"] == "pending"
+    async with SessionFactory() as session:
+        from app.services.auth_service import approve_bot_login
+
+        await approve_bot_login(session, code, {"id": 770001, "first_name": "Мастер"}, "user")
+        await session.commit()
+    done = await client.post("/api/auth/bot-link/poll", json={"code": code})
+    assert done.json()["status"] == "ok"
+    me = await client.get("/api/me", headers={"Authorization": f"Bearer {done.json()['token']}"})
+    assert me.json()["telegram_id"] == 770001
+    again = await client.post("/api/auth/bot-link/poll", json={"code": code})
+    assert again.status_code == 400
+
+
+async def test_first_browser_admin_becomes_owner(client):
+    created = await client.post("/api/admin/auth/bot-link")
+    code = created.json()["code"]
+    assert "?start=a" in created.json()["url"]
+    async with SessionFactory() as session:
+        from app.services.auth_service import approve_bot_login
+
+        await approve_bot_login(session, code, {"id": 770002, "first_name": "Владелец"}, "admin")
+        await session.commit()
+    done = await client.post("/api/admin/auth/bot-link/poll", json={"code": code})
+    assert done.status_code == 200, done.text
+    me = await client.get("/api/admin/me", headers={"Authorization": f"Bearer {done.json()['token']}"})
+    assert me.json()["role"] == "owner"
+    second = await client.post("/api/admin/auth/bot-link")
+    async with SessionFactory() as session:
+        from app.core.errors import AppError
+        from app.services.auth_service import approve_bot_login
+
+        with pytest.raises(AppError) as caught:
+            await approve_bot_login(session, second.json()["code"], {"id": 770003, "first_name": "Чужой"}, "admin")
+        assert caught.value.status_code == 403
+
+
 def test_site_button_uses_webapp_only_for_https():
     from app.bot.handlers import site_button
 

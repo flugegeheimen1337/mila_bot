@@ -3,14 +3,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user, limit_auth
+from app.api.deps import current_user, limit_auth, limit_login_poll
 from app.api.present import user_package
 from app.core.database import get_db
 from app.core.security import verify_init_data, verify_login_widget
 from app.models import UserLibrary
 from app.services.auth_service import (
+    consume_login_challenge,
+    create_login_challenge,
     dev_user,
     issue_user_session,
+    login_url,
     revoke_user_token,
     upsert_telegram_user,
 )
@@ -39,6 +42,10 @@ class DevLoginIn(BaseModel):
     password: str = ""
 
 
+class BotCodeIn(BaseModel):
+    code: str = Field(min_length=8, max_length=64)
+
+
 def _agent(request: Request) -> str:
     return request.headers.get("user-agent", "")
 
@@ -57,6 +64,17 @@ async def telegram_login(body: LoginWidgetIn, request: Request, db: AsyncSession
     user = await upsert_telegram_user(db, profile)
     token = await issue_user_session(db, user, _agent(request))
     return {"token": token, "user_id": str(user.id)}
+
+
+@router.post("/bot-link", dependencies=[Depends(limit_auth)])
+async def bot_link(db: AsyncSession = Depends(get_db)):
+    row = await create_login_challenge(db, "user")
+    return {"code": row.code, "url": login_url("user", row.code)}
+
+
+@router.post("/bot-link/poll", dependencies=[Depends(limit_login_poll)])
+async def bot_link_poll(body: BotCodeIn, request: Request, db: AsyncSession = Depends(get_db)):
+    return await consume_login_challenge(db, body.code, "user", _agent(request))
 
 
 @router.post("/dev-login", dependencies=[Depends(limit_auth)])

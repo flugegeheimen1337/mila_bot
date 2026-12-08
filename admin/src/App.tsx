@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, clearToken, getToken, saveToken } from "./api";
@@ -75,6 +75,52 @@ export function App() {
 function Login({ onSuccess }: { onSuccess: (token: string) => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [link, setLink] = useState<{ url: string; code: string } | null>(null);
+  const [message, setMessage] = useState("Готовим вход...");
+  const dev = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => api<{ features: { dev_login: boolean } }>("/api/settings/public"),
+  });
+
+  useEffect(() => {
+    let stop = false;
+    let timer = 0;
+    const start = async () => {
+      try {
+        const created = await api<{ url: string; code: string }>("/api/admin/auth/bot-link", { method: "POST", body: "{}" });
+        if (stop) return;
+        setLink(created);
+        setMessage("Откройте бота и нажмите «Запустить». Страница войдёт сама. Первый вошедший становится владельцем.");
+        const tick = async () => {
+          if (stop) return;
+          try {
+            const result = await api<{ status: string; token?: string }>("/api/admin/auth/bot-link/poll", {
+              method: "POST",
+              body: JSON.stringify({ code: created.code }),
+            });
+            if (result.status === "ok" && result.token) {
+              saveToken(result.token);
+              onSuccess(result.token);
+              return;
+            }
+          } catch (reason) {
+            setMessage(reason instanceof Error ? reason.message : "Не удалось проверить вход");
+            return;
+          }
+          timer = window.setTimeout(tick, 2000);
+        };
+        timer = window.setTimeout(tick, 2000);
+      } catch (reason) {
+        if (!stop) setMessage(reason instanceof Error ? reason.message : "Не удалось начать вход");
+      }
+    };
+    void start();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+    };
+  }, [onSuccess]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     try {
@@ -91,9 +137,15 @@ function Login({ onSuccess }: { onSuccess: (token: string) => void }) {
   return (
     <form className="login" onSubmit={submit}>
       <h1>Вход в панель</h1>
-      <p>В разработке можно войти паролем из ADMIN_DEV_PASSWORD. На сервере вход будет через Telegram Login для идентификаторов из ADMIN_TELEGRAM_IDS.</p>
-      <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Пароль" />
-      <button type="submit">Войти</button>
+      <p>Вход идёт через бота. Пока владельца нет, им становится первый, кто подтвердит вход.</p>
+      {link && <a href={link.url} target="_blank" rel="noreferrer">Открыть Telegram</a>}
+      <p>{message}</p>
+      {dev.data?.features.dev_login && (
+        <>
+          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Пароль разработчика" />
+          <button type="submit">Войти паролем</button>
+        </>
+      )}
       {error && <p className="error">{error}</p>}
     </form>
   );
