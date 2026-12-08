@@ -567,3 +567,13 @@ def test_backup_roundtrip(tmp_path):
     )
     assert dump.stat().st_size > 0
     subprocess.check_call(["pg_restore", "-l", str(dump)], env=env)
+
+
+def test_site_button_uses_webapp_only_for_https():
+    from app.bot.handlers import site_button
+
+    secure = site_button("https://baav.example", "Открыть")
+    assert secure is not None and secure.web_app is not None and secure.url is None
+    plain = site_button("http://83.141.76.237:8080", "Открыть")
+    assert plain is not None and plain.url == "http://83.141.76.237:8080" and plain.web_app is None
+    assert site_button("", "Открыть") is None
