@@ -58,7 +58,7 @@ export function LoginPage() {
 
   return (
     <main className="screen" style={{ maxWidth: 460, margin: "0 auto", paddingTop: 72 }}>
-      <div className="wordmark" style={{ color: "#502638" }}>BAAV <span>CASEBOOK</span></div>
+      <div className="wordmark brand">BAAV <span>CASEBOOK</span></div>
       <h1>Вход</h1>
       <p className="lede">Один аккаунт для сайта и Telegram Mini App. Браузер подтверждает вход через бота.</p>
       {link && (

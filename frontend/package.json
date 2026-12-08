@@ -10,6 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "^5.2.5",
+    "@fontsource/literata": "^5.2.5",
     "@fontsource/manrope": "5.2.5",
     "@tanstack/react-query": "5.62.8",
     "react": "18.3.1",
