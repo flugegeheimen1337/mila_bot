@@ -612,6 +612,34 @@ async def test_first_browser_admin_becomes_owner(client):
         assert caught.value.status_code == 403
 
 
+def test_bot_reply_removes_the_old_keyboard():
+    import asyncio
+
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    from app.bot.handlers import _answer
+
+    class Sent:
+        def __init__(self, log: list) -> None:
+            self.log = log
+
+        async def edit_reply_markup(self, reply_markup=None) -> None:
+            self.log.append(type(reply_markup).__name__)
+
+    class Msg:
+        def __init__(self) -> None:
+            self.log: list = []
+
+        async def answer(self, text: str, reply_markup=None, parse_mode=None) -> Sent:
+            self.log.append(type(reply_markup).__name__)
+            return Sent(self.log)
+
+    message = Msg()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть", url="https://baav.example")]])
+    asyncio.run(_answer(message, "Текст", keyboard))
+    assert message.log == ["ReplyKeyboardRemove", "InlineKeyboardMarkup"]
+
+
 def test_site_button_uses_webapp_only_for_https():
     from app.bot.handlers import site_button
 
