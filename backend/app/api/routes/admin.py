@@ -660,6 +660,30 @@ async def list_users(
             filters.append(User.telegram_id == int(q))
         stmt = select(User).where(or_(*filters)).limit(100)
     rows = (await db.scalars(stmt)).all()
+    ids = [row.id for row in rows]
+    balances: dict = {}
+    libraries: dict = {}
+    if ids:
+        now = utcnow()
+        balance_rows = (
+            await db.execute(
+                select(UserPackage.user_id, func.coalesce(func.sum(UserPackage.credits_remaining), 0))
+                .where(
+                    UserPackage.user_id.in_(ids),
+                    UserPackage.status == "active",
+                    UserPackage.expires_at > now,
+                    UserPackage.credits_remaining > 0,
+                )
+                .group_by(UserPackage.user_id)
+            )
+        ).all()
+        library_rows = (
+            await db.execute(
+                select(UserLibrary.user_id, func.count()).where(UserLibrary.user_id.in_(ids)).group_by(UserLibrary.user_id)
+            )
+        ).all()
+        balances = {user_id: int(total) for user_id, total in balance_rows}
+        libraries = {user_id: int(total) for user_id, total in library_rows}
     return {
         "items": [
             {
@@ -669,7 +693,10 @@ async def list_users(
                 "first_name": row.first_name,
                 "last_name": row.last_name,
                 "is_blocked": row.is_blocked,
+                "balance": balances.get(row.id, 0),
+                "library_count": libraries.get(row.id, 0),
                 "created_at": row.created_at.isoformat(),
+                "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
             }
             for row in rows
         ]
