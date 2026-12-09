@@ -20,6 +20,53 @@ type Material = {
   cover_file_id: string | null;
 };
 
+const PAYMENT_STATUS: Record<string, string> = {
+  pending: "ожидает оплаты",
+  paid: "оплачен",
+  succeeded: "оплачен",
+  failed: "не прошёл",
+  canceled: "отменён",
+  refunded: "возврат",
+};
+
+const PAYMENT_PROVIDER: Record<string, string> = {
+  yookassa: "ЮKassa",
+  stars: "Stars",
+  mock: "тест",
+};
+
+const TEMPLATE_NAMES: Record<string, string> = {
+  bot_start: "Приветствие",
+  bot_help: "Инструкция",
+  bot_paysupport: "Вопрос об оплате",
+  bot_open_button: "Кнопка открытия базы",
+  bot_support_button: "Кнопка поддержки",
+  notify_purchase: "Успешная оплата",
+  notify_expiry_7d: "Пакет заканчивается через 7 дней",
+  notify_expiry_3d: "Пакет заканчивается через 3 дня",
+  notify_expiry_1d: "Пакет заканчивается завтра",
+  notify_burn: "Сгорели неиспользованные разборы",
+  notify_new_material: "Новый материал",
+};
+
+function money(amountMinor: number, currency: string) {
+  if (currency === "RUB") return `${(amountMinor / 100).toLocaleString("ru-RU")} ₽`;
+  if (currency === "XTR") return `${amountMinor.toLocaleString("ru-RU")} Stars`;
+  return `${amountMinor.toLocaleString("ru-RU")} ${currency}`;
+}
+
+function whenMoscow(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 16);
+  return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 const links = [
   ["/", "Главная"],
   ["/materials", "Материалы"],
@@ -174,14 +221,14 @@ function Dashboard() {
       <h2>Выручка по валютам</h2>
       <ul>
         {(dash.revenue || []).map((row) => (
-          <li key={row.currency}>{row.currency}: {row.currency === "RUB" ? `${row.amount_minor / 100} ₽` : `${row.amount_minor} Stars`}</li>
+          <li key={row.currency}>{money(row.amount_minor, row.currency)}</li>
         ))}
         {(dash.revenue || []).length === 0 && <li>Пока нет оплат</li>}
       </ul>
       <h2>Последние платежи</h2>
       {(dash.recent_payments || []).map((row) => (
         <p key={row.id}>
-          {row.user_name} · {row.package} · {row.currency === "RUB" ? `${(row.amount_minor / 100).toLocaleString("ru-RU")} ₽` : `${row.amount_minor} Stars`} · {row.status}
+          {row.user_name} · {row.package} · {money(row.amount_minor, row.currency)} · {PAYMENT_STATUS[row.status] || row.status}
         </p>
       ))}
     </section>
@@ -387,17 +434,18 @@ function Categories() {
         <div key={item.id} className="line">
           <b>{item.parent_id ? "— " : ""}{item.title}</b>
           <span>{item.is_archived ? "архив" : "активна"}</span>
-          <button
-            onClick={async () => {
-              const ids = items.map((row) => row.id);
-              const swap = index === 0 ? 1 : index - 1;
-              [ids[index], ids[swap]] = [ids[swap], ids[index]];
-              await api("/api/admin/categories/reorder", { method: "POST", body: JSON.stringify({ ids }) });
-              queryClient.invalidateQueries({ queryKey: ["categories"] });
-            }}
-          >
-            Выше
-          </button>
+          {index > 0 && (
+            <button
+              onClick={async () => {
+                const ids = items.map((row) => row.id);
+                [ids[index], ids[index - 1]] = [ids[index - 1], ids[index]];
+                await api("/api/admin/categories/reorder", { method: "POST", body: JSON.stringify({ ids }) });
+                queryClient.invalidateQueries({ queryKey: ["categories"] });
+              }}
+            >
+              Выше
+            </button>
+          )}
           <button onClick={() => api(`/api/admin/categories/${item.id}/archive`, { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["categories"] }))}>В архив</button>
         </div>
       ))}
@@ -428,7 +476,7 @@ function Packages() {
                 title: form.get("title"),
                 description: item.description,
                 credits_count: Number(form.get("credits")),
-                price_rub_kopecks: Number(form.get("rub")),
+                price_rub_kopecks: Math.round(Number(form.get("rub")) * 100),
                 price_xtr: Number(form.get("xtr")),
                 duration_months: Number(form.get("months")),
                 is_active: form.get("active") === "on",
@@ -439,13 +487,14 @@ function Packages() {
             queryClient.invalidateQueries({ queryKey: ["admin-packages"] });
           }}
         >
-          <input name="title" defaultValue={item.title} />
-          <label>Разборы <input name="credits" type="number" defaultValue={item.credits} /></label>
-          <label>Цена, копейки <input name="rub" type="number" defaultValue={item.price_rub_kopecks} /></label>
-          <label>Stars <input name="xtr" type="number" defaultValue={item.price_xtr} /></label>
-          <label>Месяцев <input name="months" type="number" defaultValue={item.duration_months} /></label>
-          <label><input name="active" type="checkbox" defaultChecked={item.is_active} /> Активен</label>
-          <label><input name="recommended" type="checkbox" defaultChecked={item.is_recommended} /> Рекомендуем</label>
+          <label>Название <input name="title" defaultValue={item.title} /></label>
+          <label>Разборы <input name="credits" type="number" min="1" defaultValue={item.credits} /></label>
+          <label>Цена, ₽ <input name="rub" type="number" min="0" step="1" defaultValue={item.price_rub_kopecks / 100} /></label>
+          <label>Цена в Stars <input name="xtr" type="number" min="0" defaultValue={item.price_xtr} /></label>
+          <p className="hint">0 в Stars значит, что оплата звёздами выключена.</p>
+          <label>Срок, месяцев <input name="months" type="number" min="1" defaultValue={item.duration_months} /></label>
+          <label className="check"><input name="active" type="checkbox" defaultChecked={item.is_active} /> Активен</label>
+          <label className="check"><input name="recommended" type="checkbox" defaultChecked={item.is_recommended} /> Рекомендуем</label>
           <button>Сохранить</button>
         </form>
       ))}
@@ -545,7 +594,10 @@ function Payments() {
         </button>
       </header>
       {list.data?.items.map((item) => (
-        <p key={item.id}>{item.created_at.slice(0, 16)} · {item.user_name} · {item.package} · {item.amount_minor} {item.currency} · {item.provider} · {item.status}</p>
+        <p key={item.id} className="line">
+          <span>{whenMoscow(item.created_at)} · {item.user_name} · {item.package}</span>
+          <b>{money(item.amount_minor, item.currency)} · {PAYMENT_PROVIDER[item.provider] || item.provider} · {PAYMENT_STATUS[item.status] || item.status}</b>
+        </p>
       ))}
     </section>
   );
@@ -575,10 +627,15 @@ function Notifications() {
             queryClient.invalidateQueries({ queryKey: ["templates"] });
           }}
         >
-          <strong>{item.code}</strong>
-          <input name="title" defaultValue={item.title} />
-          <textarea name="body" defaultValue={item.body} />
-          <label><input name="active" type="checkbox" defaultChecked={item.is_active} /> Активен</label>
+          <h2>{TEMPLATE_NAMES[item.code] || item.title}</h2>
+          <p className="hint">
+            {item.code === "bot_open_button" || item.code === "bot_support_button"
+              ? "В боте виден текст из поля «Название». Нижнее поле — пометка для себя."
+              : "В фигурных скобках подставляются имя, пакет и даты. Тег <b> делает фрагмент жирным."}
+          </p>
+          <label>Название <input name="title" defaultValue={item.title} /></label>
+          <label>Текст <textarea name="body" defaultValue={item.body} /></label>
+          <label className="check"><input name="active" type="checkbox" defaultChecked={item.is_active} /> Использовать этот текст</label>
           <button>Сохранить текст</button>
         </form>
       ))}
