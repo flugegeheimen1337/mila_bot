@@ -49,6 +49,12 @@ const TEMPLATE_NAMES: Record<string, string> = {
   notify_new_material: "Новый материал",
 };
 
+function statusPill(status: string) {
+  const label = PAYMENT_STATUS[status] || status;
+  const tone = status === "succeeded" || status === "paid" ? "ok" : status === "failed" || status === "canceled" ? "bad" : "wait";
+  return <span className={`pill ${tone}`}>{label}</span>;
+}
+
 function money(amountMinor: number, currency: string) {
   if (currency === "RUB") return `${(amountMinor / 100).toLocaleString("ru-RU")} ₽`;
   if (currency === "XTR") return `${amountMinor.toLocaleString("ru-RU")} Stars`;
@@ -84,7 +90,7 @@ export function App() {
   return (
     <div className="layout">
       <aside>
-        <strong>BAAV CASEBOOK</strong>
+        <div className="brand">BAAV <span>CASEBOOK</span></div>
         <p>Административная панель</p>
         {links.map(([to, label]) => (
           <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => (isActive ? "active" : "")}>
@@ -206,7 +212,7 @@ function Dashboard() {
     purchases?: number;
     opened_materials?: number;
     revenue?: { currency: string; amount_minor: number }[];
-    recent_payments?: { id: string; package: string; amount_minor: number; currency: string; status: string; user_name: string }[];
+    recent_payments?: { id: string; package: string; amount_minor: number; currency: string; status: string; user_name: string; provider?: string; created_at?: string }[];
   } | undefined;
   if (!dash) return <p>Загрузка...</p>;
   return (
@@ -218,19 +224,36 @@ function Dashboard() {
         <Card label="Покупки" value={dash.purchases} />
         <Card label="Открытые материалы" value={dash.opened_materials} />
       </div>
-      <h2>Выручка по валютам</h2>
-      <ul>
-        {(dash.revenue || []).map((row) => (
-          <li key={row.currency}>{money(row.amount_minor, row.currency)}</li>
-        ))}
-        {(dash.revenue || []).length === 0 && <li>Пока нет оплат</li>}
-      </ul>
-      <h2>Последние платежи</h2>
-      {(dash.recent_payments || []).map((row) => (
-        <p key={row.id}>
-          {row.user_name} · {row.package} · {money(row.amount_minor, row.currency)} · {PAYMENT_STATUS[row.status] || row.status}
-        </p>
-      ))}
+      <div className="dash-grid">
+        <section className="panel">
+          <h2>Выручка</h2>
+          {(dash.revenue || []).length === 0 && <p className="hint">Пока нет оплат</p>}
+          {(dash.revenue || []).map((row) => (
+            <p key={row.currency} className="revenue">{money(row.amount_minor, row.currency)}</p>
+          ))}
+        </section>
+        <section className="panel">
+          <h2>Последние платежи</h2>
+          {(dash.recent_payments || []).length === 0 && <p className="hint">Платежей ещё нет</p>}
+          {(dash.recent_payments || []).length > 0 && (
+            <table className="table">
+              <thead>
+                <tr><th>Кто</th><th>Пакет</th><th className="num">Сумма</th><th>Статус</th></tr>
+              </thead>
+              <tbody>
+                {(dash.recent_payments || []).map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.user_name}</td>
+                    <td>{row.package}</td>
+                    <td className="num">{money(row.amount_minor, row.currency)}</td>
+                    <td>{statusPill(row.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      </div>
     </section>
   );
 }
@@ -430,25 +453,36 @@ function Categories() {
         <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Описание" />
         <button>Добавить</button>
       </form>
-      {list.data?.items.map((item, index, items) => (
-        <div key={item.id} className="line">
-          <b>{item.parent_id ? "— " : ""}{item.title}</b>
-          <span>{item.is_archived ? "архив" : "активна"}</span>
-          {index > 0 && (
-            <button
-              onClick={async () => {
-                const ids = items.map((row) => row.id);
-                [ids[index], ids[index - 1]] = [ids[index - 1], ids[index]];
-                await api("/api/admin/categories/reorder", { method: "POST", body: JSON.stringify({ ids }) });
-                queryClient.invalidateQueries({ queryKey: ["categories"] });
-              }}
-            >
-              Выше
-            </button>
-          )}
-          <button onClick={() => api(`/api/admin/categories/${item.id}/archive`, { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["categories"] }))}>В архив</button>
-        </div>
-      ))}
+      <table className="table">
+        <thead>
+          <tr><th>Название</th><th>Статус</th><th className="end"></th><th className="end"></th></tr>
+        </thead>
+        <tbody>
+          {list.data?.items.map((item, index, items) => (
+            <tr key={item.id}>
+              <td>{item.parent_id ? "— " : ""}{item.title}</td>
+              <td>{item.is_archived ? "архив" : "активна"}</td>
+              <td className="end">
+                {index > 0 && (
+                  <button
+                    onClick={async () => {
+                      const ids = items.map((row) => row.id);
+                      [ids[index], ids[index - 1]] = [ids[index - 1], ids[index]];
+                      await api("/api/admin/categories/reorder", { method: "POST", body: JSON.stringify({ ids }) });
+                      queryClient.invalidateQueries({ queryKey: ["categories"] });
+                    }}
+                  >
+                    Выше
+                  </button>
+                )}
+              </td>
+              <td className="end">
+                <button onClick={() => api(`/api/admin/categories/${item.id}/archive`, { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["categories"] }))}>В архив</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -507,17 +541,50 @@ function Users() {
   const navigate = useNavigate();
   const list = useQuery({
     queryKey: ["users", q],
-    queryFn: () => api<{ items: { id: string; first_name: string; username: string | null; telegram_id: number; is_blocked: boolean }[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`),
+    queryFn: () =>
+      api<{
+        items: {
+          id: string;
+          first_name: string;
+          last_name: string | null;
+          username: string | null;
+          is_blocked: boolean;
+          balance: number;
+          library_count: number;
+          created_at: string;
+          last_seen_at: string | null;
+        }[];
+      }>(`/api/admin/users?q=${encodeURIComponent(q)}`),
   });
   return (
     <section>
       <h1>Пользователи</h1>
       <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Имя, username или Telegram ID" />
-      {list.data?.items.map((item) => (
-        <button key={item.id} className="line" onClick={() => navigate(`/users/${item.id}`)}>
-          <b>{item.first_name}</b> <span>{item.username ? `@${item.username}` : item.telegram_id} {item.is_blocked ? "· блок" : ""}</span>
-        </button>
-      ))}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Имя</th>
+            <th className="num">Баланс</th>
+            <th className="num">Библиотека</th>
+            <th>Заходил</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.data?.items.map((item) => (
+            <tr key={item.id} className="clickable" onClick={() => navigate(`/users/${item.id}`)}>
+              <td>
+                <strong>{[item.first_name, item.last_name].filter(Boolean).join(" ")}</strong>
+                <span className="sub">{item.username ? `@${item.username}` : "без username"} · с {whenMoscow(item.created_at)}</span>
+              </td>
+              <td className="num">{item.balance}</td>
+              <td className="num">{item.library_count}</td>
+              <td>{item.last_seen_at ? whenMoscow(item.last_seen_at) : "ещё не заходил"}</td>
+              <td><span className={`pill ${item.is_blocked ? "bad" : "ok"}`}>{item.is_blocked ? "заблокирован" : "активен"}</span></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -593,12 +660,30 @@ function Payments() {
           Скачать CSV
         </button>
       </header>
-      {list.data?.items.map((item) => (
-        <p key={item.id} className="line">
-          <span>{whenMoscow(item.created_at)} · {item.user_name} · {item.package}</span>
-          <b>{money(item.amount_minor, item.currency)} · {PAYMENT_PROVIDER[item.provider] || item.provider} · {PAYMENT_STATUS[item.status] || item.status}</b>
-        </p>
-      ))}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Дата</th>
+            <th>Кто</th>
+            <th>Пакет</th>
+            <th className="num">Сумма</th>
+            <th>Способ</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.data?.items.map((item) => (
+            <tr key={item.id}>
+              <td>{whenMoscow(item.created_at)}</td>
+              <td>{item.user_name}</td>
+              <td>{item.package}</td>
+              <td className="num">{money(item.amount_minor, item.currency)}</td>
+              <td>{PAYMENT_PROVIDER[item.provider] || item.provider}</td>
+              <td>{statusPill(item.status)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
