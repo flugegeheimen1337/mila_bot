@@ -1,11 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
 import { ApiError, api } from "../lib/api";
 import { creditsLabel } from "../lib/format";
 import type { MaterialDetail } from "../types";
+
+function splitSections(html: string) {
+  const matches = Array.from(html.matchAll(/<h2>([\s\S]*?)<\/h2>/gi));
+  return matches.map((match, index) => {
+    const start = match.index! + match[0].length;
+    const end = matches[index + 1]?.index ?? html.length;
+    const title = match[1].replace(/<[^>]+>/g, "").trim();
+    return { id: `section-${index}`, title, html: html.slice(start, end).trim() };
+  });
+}
 
 export function MaterialPage() {
   const { id } = useParams();
@@ -15,6 +25,8 @@ export function MaterialPage() {
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [tab, setTab] = useState("about");
+  useEffect(() => setTab("about"), [id]);
   const material = useQuery({
     queryKey: ["material", id],
     queryFn: () => api<MaterialDetail>(`/api/materials/${id}`),
@@ -46,7 +58,8 @@ export function MaterialPage() {
   if (material.isLoading) return <main className="screen"><div className="skeleton" style={{ height: 280 }} /></main>;
   if (material.isError || !material.data) return <main className="screen"><div className="error-box">Материал недоступен.</div></main>;
   const item = material.data;
-  const headings = item.body_html ? Array.from(item.body_html.matchAll(/<h2>(.*?)<\/h2>/g)).map((match) => match[1]) : [];
+  const sections = splitSections(item.body_html || "");
+  const active = sections.find((section) => section.id === tab);
 
   return (
     <main className="screen">
@@ -56,27 +69,27 @@ export function MaterialPage() {
       </div>
       <h1>{item.title}</h1>
       <p className="muted">{item.category?.title}</p>
-      {headings.length > 0 && (
-        <div className="chips">
-          {headings.map((heading) => (
-            <a key={heading} className="chip" href={`#${heading}`}>{heading}</a>
+      {item.content_outline && <p className="lede">{item.content_outline}</p>}
+      {item.has_access && (
+        <div className="chips material-tabs">
+          <button type="button" className={tab === "about" ? "chip active" : "chip"} onClick={() => setTab("about")}>Описание</button>
+          {sections.map((section) => (
+            <button key={section.id} type="button" className={tab === section.id ? "chip active" : "chip"} onClick={() => setTab(section.id)}>
+              {section.title}
+            </button>
           ))}
         </div>
       )}
-      <section className="callout">
-        <h2 style={{ marginTop: 0 }}>О материале</h2>
-        <p>{item.summary}</p>
-        <p className="muted">{item.content_outline}</p>
-      </section>
-      {item.has_access && item.body_html && (
-        <article
-          className="article"
-          dangerouslySetInnerHTML={{
-            __html: item.body_html.replace(/<h2>(.*?)<\/h2>/g, `<h2 id="$1">$1</h2>`),
-          }}
-        />
+      {(tab === "about" || !item.has_access) && (
+        <section className="callout">
+          <h2 style={{ marginTop: 0 }}>О материале</h2>
+          <p>{item.summary}</p>
+        </section>
       )}
-      {item.has_access && item.gallery.length > 0 && (
+      {item.has_access && active && (
+        <article className="article" dangerouslySetInnerHTML={{ __html: active.html }} />
+      )}
+      {item.has_access && item.gallery.length > 0 && !item.body_html?.includes("<img") && (
         <div className="gallery" style={{ marginTop: 16 }}>
           {item.gallery.map((file) =>
             file.kind === "video" ? (

@@ -203,14 +203,20 @@ img { max-width: 100%; display: block; }
 .hero .badge { position: absolute; left: 16px; bottom: 16px; }
 .article { font-size: 16px; line-height: 1.65; }
 .article h2 { font-size: 22px; margin: 28px 0 8px; scroll-margin-top: 84px; }
+.article h3 { font-family: var(--serif); font-size: 20px; margin: 20px 0 8px; }
 .article p { margin: 0 0 12px; }
 .article ul { padding-left: 18px; }
+.article img { width: 100%; border-radius: 18px; margin: 8px 0; }
 .article blockquote {
   margin: 16px 0;
-  padding: 14px 16px;
-  border-radius: 18px;
-  background: var(--accent-soft);
+  padding: 2px 0 2px 16px;
+  border-left: 3px solid #502638;
+  background: transparent;
+  border-radius: 0;
 }
+:root[data-theme="dark"] .article blockquote { border-left-color: var(--accent); }
+.material-tabs { margin-top: 8px; }
+.material-tabs .chip { font: inherit; cursor: pointer; }
 .callout {
   margin-top: 16px;
   padding: 16px;
