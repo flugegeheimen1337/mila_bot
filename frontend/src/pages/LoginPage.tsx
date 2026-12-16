@@ -13,7 +13,9 @@ export function LoginPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [link, setLink] = useState<LinkResponse | null>(null);
-  const [message, setMessage] = useState<string>(t.preparingLogin);
+  const [phase, setPhase] = useState<"preparing" | "ready" | "error">("preparing");
+  const [errorText, setErrorText] = useState("");
+  const message = phase === "ready" ? t.openBot : phase === "error" ? errorText : t.preparingLogin;
 
   useEffect(() => {
     if (me) navigate("/", { replace: true });
@@ -27,7 +29,7 @@ export function LoginPage() {
         const created = await api<LinkResponse>("/api/auth/bot-link", { method: "POST", body: "{}" });
         if (stop) return;
         setLink(created);
-        setMessage(t.openBot);
+        setPhase("ready");
         const tick = async () => {
           if (stop) return;
           try {
@@ -41,14 +43,18 @@ export function LoginPage() {
               return;
             }
           } catch (reason) {
-            setMessage(reason instanceof Error ? reason.message : t.loginCheckFailed);
+            setErrorText(reason instanceof Error ? reason.message : t.loginCheckFailed);
+            setPhase("error");
             return;
           }
           timer = window.setTimeout(tick, 2000);
         };
         timer = window.setTimeout(tick, 2000);
       } catch (reason) {
-        if (!stop) setMessage(reason instanceof Error ? reason.message : t.loginStartFailed);
+        if (!stop) {
+          setErrorText(reason instanceof Error ? reason.message : t.loginStartFailed);
+          setPhase("error");
+        }
       }
     };
     void start();
