@@ -2,7 +2,6 @@
 
 import logging
 import uuid
-from html import escape
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
@@ -82,14 +81,6 @@ def site_button(url: str, title: str) -> InlineKeyboardButton | None:
     return None
 
 
-def _with_site_link(text: str) -> str:
-    url = get_settings().app_public_url.strip()
-    if not url.startswith("http"):
-        return text
-    safe = escape(url, quote=True)
-    return f'{text}\n\n<a href="{safe}">Открыть базу знаний</a>'
-
-
 async def _remember(message: Message) -> None:
     user = message.from_user
     if user is None:
@@ -110,24 +101,25 @@ async def _remember(message: Message) -> None:
 
 
 async def _answer(message: Message, text: str, keyboard: InlineKeyboardMarkup | None) -> None:
-    """Drop a reply keyboard left by the previous bot, then attach the current inline button."""
+    """One visible message: the text and its button. A leftover reply keyboard is cleared out of sight."""
     try:
-        sent = await message.answer(text, reply_markup=ReplyKeyboardRemove(), parse_mode="HTML")
+        removed = await message.answer("\u2060", reply_markup=ReplyKeyboardRemove())
     except TelegramBadRequest:
-        logger.warning("bot_reply_without_keyboard")
-        await message.answer(text, parse_mode="HTML")
-        return
-    if keyboard is None:
-        return
+        removed = None
+    else:
+        try:
+            await removed.delete()
+        except TelegramBadRequest:
+            logger.warning("bot_keyboard_remove_kept")
     try:
-        await sent.edit_reply_markup(reply_markup=keyboard)
+        await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
     except TelegramBadRequest:
         logger.warning("bot_inline_keyboard_failed")
-        await message.answer("Открыть базу можно кнопкой ниже.", reply_markup=keyboard)
+        await message.answer(text, parse_mode="HTML")
 
 
 async def _reply(message: Message, text: str) -> None:
-    await _answer(message, _with_site_link(text), await _keyboard())
+    await _answer(message, text, await _keyboard())
 
 
 @router.message(CommandStart())
