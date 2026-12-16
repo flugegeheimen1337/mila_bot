@@ -100,17 +100,21 @@ async def _remember(message: Message) -> None:
         await session.commit()
 
 
-async def _answer(message: Message, text: str, keyboard: InlineKeyboardMarkup | None) -> None:
-    """One visible message: the text and its button. A leftover reply keyboard is cleared out of sight."""
+async def _clear_keyboard(message: Message) -> None:
+    """Remove a leftover reply keyboard without leaving a message in the chat."""
     try:
         removed = await message.answer("\u2060", reply_markup=ReplyKeyboardRemove())
     except TelegramBadRequest:
-        removed = None
-    else:
-        try:
-            await removed.delete()
-        except TelegramBadRequest:
-            logger.warning("bot_keyboard_remove_kept")
+        return
+    try:
+        await removed.delete()
+    except TelegramBadRequest:
+        logger.warning("bot_keyboard_remove_kept")
+
+
+async def _answer(message: Message, text: str, keyboard: InlineKeyboardMarkup | None) -> None:
+    """One visible message: the text and its button."""
+    await _clear_keyboard(message)
     try:
         await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
     except TelegramBadRequest:
@@ -129,9 +133,7 @@ async def start(message: Message, command: CommandObject) -> None:
         await _confirm_browser_login(message, "admin" if args[0] == "a" else "user", args[1:])
         return
     await _remember(message)
-    name = message.from_user.first_name if message.from_user else ""
-    text, _title = await _text("bot_start", {"first_name": name, "name_part": f", {name}" if name else ""})
-    await _reply(message, text)
+    await _clear_keyboard(message)
 
 
 async def _confirm_browser_login(message: Message, purpose: str, code: str) -> None:
