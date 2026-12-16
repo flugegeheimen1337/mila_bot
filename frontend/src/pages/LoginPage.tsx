@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth";
+import { LanguageButton, useI18n } from "../i18n";
 import { api, saveToken } from "../lib/api";
 
 type LinkResponse = { code: string; url: string };
@@ -9,9 +10,12 @@ type PollResponse = { status: string; token?: string };
 
 export function LoginPage() {
   const { loginDev, me, settings } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [link, setLink] = useState<LinkResponse | null>(null);
-  const [message, setMessage] = useState("Готовим вход...");
+  const [phase, setPhase] = useState<"preparing" | "ready" | "error">("preparing");
+  const [errorText, setErrorText] = useState("");
+  const message = phase === "ready" ? t.openBot : phase === "error" ? errorText : t.preparingLogin;
 
   useEffect(() => {
     if (me) navigate("/", { replace: true });
@@ -25,7 +29,7 @@ export function LoginPage() {
         const created = await api<LinkResponse>("/api/auth/bot-link", { method: "POST", body: "{}" });
         if (stop) return;
         setLink(created);
-        setMessage("Откройте бота и нажмите «Запустить». Эта страница войдёт сама.");
+        setPhase("ready");
         const tick = async () => {
           if (stop) return;
           try {
@@ -39,14 +43,18 @@ export function LoginPage() {
               return;
             }
           } catch (reason) {
-            setMessage(reason instanceof Error ? reason.message : "Не удалось проверить вход");
+            setErrorText(reason instanceof Error ? reason.message : t.loginCheckFailed);
+            setPhase("error");
             return;
           }
           timer = window.setTimeout(tick, 2000);
         };
         timer = window.setTimeout(tick, 2000);
       } catch (reason) {
-        if (!stop) setMessage(reason instanceof Error ? reason.message : "Не удалось начать вход");
+        if (!stop) {
+          setErrorText(reason instanceof Error ? reason.message : t.loginStartFailed);
+          setPhase("error");
+        }
       }
     };
     void start();
@@ -58,18 +66,19 @@ export function LoginPage() {
 
   return (
     <main className="screen" style={{ maxWidth: 460, margin: "0 auto", paddingTop: 72 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}><LanguageButton /></div>
       <div className="wordmark brand">BAAV <span>CASEBOOK</span></div>
-      <h1>Вход</h1>
-      <p className="lede">Один аккаунт для сайта и Telegram Mini App. Браузер подтверждает вход через бота.</p>
+      <h1>{t.login}</h1>
+      <p className="lede">{t.loginLede}</p>
       {link && (
         <a className="btn-primary" href={link.url} target="_blank" rel="noreferrer">
-          Открыть Telegram
+          {t.openTelegram}
         </a>
       )}
       <p className="muted" style={{ marginTop: 16 }}>{message}</p>
       {settings?.features.dev_login && (
         <button className="btn-ghost" style={{ marginTop: 18 }} onClick={() => loginDev().then(() => navigate("/"))}>
-          Демо-вход
+          {t.demo}
         </button>
       )}
     </main>

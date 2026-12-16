@@ -694,11 +694,28 @@ function Notifications() {
     queryKey: ["templates"],
     queryFn: () => api<{ items: { code: string; title: string; body: string; is_active: boolean }[] }>("/api/admin/notification-templates"),
   });
+  const [draft, setDraft] = useState("");
   const [preview, setPreview] = useState("");
+  const [sending, setSending] = useState(false);
+  async function broadcast(previewOnly: boolean) {
+    const text = draft.trim();
+    if (!text) return;
+    if (!previewOnly && !window.confirm("Отправить это сообщение всем, кто не блокировал бота?")) return;
+    setSending(true);
+    try {
+      const result = await api<{ recipients: number; text: string }>("/api/admin/broadcasts", {
+        method: "POST",
+        body: JSON.stringify({ template_code: "broadcast_manual", text, preview_only: previewOnly }),
+      });
+      setPreview(previewOnly ? `Получателей: ${result.recipients}.` : `Поставлено в очередь: ${result.recipients}.`);
+    } finally {
+      setSending(false);
+    }
+  }
   return (
     <section>
       <h1>Уведомления</h1>
-      {list.data?.items.map((item) => (
+      {list.data?.items.filter((item) => item.code !== "broadcast_manual").map((item) => (
         <form
           key={item.code}
           className="card"
@@ -716,7 +733,9 @@ function Notifications() {
           <p className="hint">
             {item.code === "bot_open_button" || item.code === "bot_support_button"
               ? "В боте виден текст из поля «Название». Нижнее поле — пометка для себя."
-              : "В фигурных скобках подставляются имя, пакет и даты. Тег <b> делает фрагмент жирным."}
+              : item.code === "bot_start"
+                ? "Этот текст уходит каждому, кто нажимает «Старт», вместе с кнопкой открытия базы. Он же попадает в карточку пустого чата."
+                : "В фигурных скобках подставляются имя, пакет и даты. Тег <b> делает фрагмент жирным."}
           </p>
           <label>Название <input name="title" defaultValue={item.title} /></label>
           <label>Текст <textarea name="body" defaultValue={item.body} /></label>
@@ -724,18 +743,14 @@ function Notifications() {
           <button>Сохранить текст</button>
         </form>
       ))}
-      <button
-        onClick={async () => {
-          const result = await api<{ recipients: number; text: string }>("/api/admin/broadcasts", {
-            method: "POST",
-            body: JSON.stringify({ template_code: "notify_new_material", preview_only: true }),
-          });
-          setPreview(`Получателей: ${result.recipients}. ${result.text}`);
-        }}
-      >
-        Предпросмотр рассылки о новом материале
-      </button>
-      {preview && <p>{preview}</p>}
+      <h2>Рассылка всем</h2>
+      <p className="hint">Сообщение уйдёт каждому, кто запускал бота и не заблокировал его. Повторная отправка создаёт новую рассылку.</p>
+      <label>Текст
+        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={5} />
+      </label>
+      <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(true)}>Показать число получателей</button>
+      <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(false)}>Отправить</button>
+      {preview && <p className="ok">{preview}</p>}
     </section>
   );
 }

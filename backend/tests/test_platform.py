@@ -641,12 +641,17 @@ def test_bot_reply_removes_the_old_keyboard():
 
 
 def test_bot_preview_fits_the_empty_chat_card():
-    from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION
+    from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION, greeting_card
 
     assert len(DESCRIPTION) <= 512
     assert len(SHORT_DESCRIPTION) <= 120
     assert "<" not in DESCRIPTION
     assert "База знаний" in DESCRIPTION
+    card = greeting_card("Здравствуйте{name_part}!\n\n<b>{app_name}</b> — база.", "BAAV CASEBOOK")
+    assert "<b>" not in card
+    assert "BAAV CASEBOOK — база." in card
+    assert "{name_part}" not in card
+    assert len(card) <= 512
 
 
 def test_site_button_uses_webapp_only_for_https():

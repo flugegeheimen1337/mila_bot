@@ -68,6 +68,36 @@ async def schedule_expiry_notices(session) -> None:
         )
 
 
+_synced_card = ""
+
+
+async def sync_greeting_card() -> None:
+    """Publish the editable start text to the empty-chat card. Telegram is reachable from this process."""
+
+    global _synced_card
+    settings = get_settings()
+    if not settings.bot_token:
+        return
+    from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION, greeting_card
+    from app.models import NotificationTemplate
+
+    async with SessionFactory() as session:
+        template = await session.scalar(select(NotificationTemplate).where(NotificationTemplate.code == "bot_start"))
+        app_name = await text_setting(session, "app_name")
+    text = greeting_card(template.body, app_name) if template and template.is_active else DESCRIPTION
+    if not text or text == _synced_card:
+        return
+    from aiogram import Bot
+
+    bot = Bot(token=settings.bot_token)
+    try:
+        await bot.set_my_description(description=text)
+        await bot.set_my_short_description(short_description=SHORT_DESCRIPTION)
+    finally:
+        await bot.session.close()
+    _synced_card = text
+
+
 async def tick() -> None:
     async with SessionFactory() as session:
         burned = await expire_due_packages(session, None)
@@ -94,8 +124,9 @@ async def main() -> None:
                     burned = await expire_due_packages(session, None)
                     await schedule_expiry_notices(session)
                     await session.commit()
-                    if burned:
-                        logger.info("packages_expired", extra={"count": burned})
+                if burned:
+                    logger.info("packages_expired", extra={"count": burned})
+                await sync_greeting_card()
                 next_schedule = now + timedelta(seconds=60)
             async with SessionFactory() as session:
                 await deliver_pending(session, BotSender(), limit=20)

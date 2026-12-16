@@ -152,9 +152,10 @@ class TemplateIn(BaseModel):
 
 
 class BroadcastIn(BaseModel):
-    template_code: str
+    template_code: str = "broadcast_manual"
     material_id: uuid.UUID | None = None
     preview_only: bool = False
+    text: str | None = Field(default=None, max_length=3500)
 
 
 class TestNoticeIn(BaseModel):
@@ -909,6 +910,42 @@ async def test_notification(
 
 @router.post("/broadcasts")
 async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notifications")), db: AsyncSession = Depends(get_db)):
+    message = (body.text or "").strip()
+    manual = body.template_code == "broadcast_manual" or bool(message)
+    if manual:
+        if not message:
+            raise AppError("broadcast_empty", "Напишите текст рассылки", 422)
+        template = await db.scalar(select(NotificationTemplate).where(NotificationTemplate.code == "broadcast_manual"))
+        if template is None:
+            template = NotificationTemplate(code="broadcast_manual", title="Рассылка", body="{message}", is_active=True)
+            db.add(template)
+            await db.flush()
+        elif template.body != "{message}":
+            template.body = "{message}"
+            template.is_active = True
+        users = (
+            await db.scalars(
+                select(User).where(
+                    User.is_blocked.is_(False),
+                    User.is_erased.is_(False),
+                    User.bot_blocked.is_(False),
+                )
+            )
+        ).all()
+        sample = render_template("{message}", {"message": message})
+        if body.preview_only:
+            return {"recipients": len(users), "text": sample}
+        campaign = uuid.uuid4()
+        for user in users:
+            await enqueue(
+                db,
+                template_code="broadcast_manual",
+                user=user,
+                values={"message": message, "first_name": user.first_name or ""},
+                dedupe_key=f"broadcast:{campaign}:{user.id}",
+            )
+        await write_audit(db, admin, "broadcast.create", "notification_template", "broadcast_manual", payload={"recipients": len(users)})
+        return {"recipients": len(users), "text": sample}
     template = await db.scalar(select(NotificationTemplate).where(NotificationTemplate.code == body.template_code))
     if template is None:
         raise AppError("not_found", "Шаблон не найден", 404)
@@ -929,13 +966,14 @@ async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notif
     )
     if body.preview_only:
         return {"recipients": len(users), "text": sample}
+    campaign = uuid.uuid4()
     for user in users:
         await enqueue(
             db,
             template_code=template.code,
             user=user,
             values={"first_name": user.first_name, "material_title": material.title if material else ""},
-            dedupe_key=f"broadcast:{template.code}:{material.id if material else 'all'}:{user.id}",
+            dedupe_key=f"broadcast:{template.code}:{campaign}:{user.id}",
         )
     await write_audit(db, admin, "broadcast.create", "notification_template", template.code, payload={"recipients": len(users)})
     return {"recipients": len(users), "text": sample}

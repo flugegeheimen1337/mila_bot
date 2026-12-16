@@ -7,7 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from app.bot.handlers import router
-from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION
+from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION, greeting_card
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
@@ -57,7 +57,19 @@ async def prepare(bot: Bot) -> None:
             menu_button=MenuButtonWebApp(text="База знаний", web_app=WebAppInfo(url=settings.app_public_url))
         )
     try:
-        await bot.set_my_description(description=DESCRIPTION)
+        description = DESCRIPTION
+        from sqlalchemy import select
+
+        from app.core.database import SessionFactory
+        from app.models import NotificationTemplate
+        from app.services.settings_store import text_setting
+
+        async with SessionFactory() as session:
+            template = await session.scalar(select(NotificationTemplate).where(NotificationTemplate.code == "bot_start"))
+            app_name = await text_setting(session, "app_name")
+        if template and template.is_active:
+            description = greeting_card(template.body, app_name) or DESCRIPTION
+        await bot.set_my_description(description=description)
         await bot.set_my_short_description(short_description=SHORT_DESCRIPTION)
     except Exception:
         logger.warning("bot_description_not_set")
