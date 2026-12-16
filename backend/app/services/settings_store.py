@@ -96,8 +96,8 @@ async def public_settings(session: AsyncSession) -> dict:
             "dev_login": settings.allow_dev_login,
         },
         "documents": [
-            {"code": "terms", "title": "Пользовательское соглашение"},
-            {"code": "privacy", "title": "Политика конфиденциальности"},
-            {"code": "offer", "title": "Публичная оферта"},
+            {"code": "terms", "title": (await get_raw(session, "legal_terms")).get("title") or "Пользовательское соглашение"},
+            {"code": "privacy", "title": (await get_raw(session, "legal_privacy")).get("title") or "Политика конфиденциальности"},
+            {"code": "offer", "title": (await get_raw(session, "legal_offer")).get("title") or "Публичная оферта"},
         ],
     }
