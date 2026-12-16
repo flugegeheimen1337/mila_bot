@@ -640,6 +640,15 @@ def test_bot_reply_removes_the_old_keyboard():
     assert message.log == ["ReplyKeyboardRemove", "deleted", "InlineKeyboardMarkup"]
 
 
+def test_bot_preview_fits_the_empty_chat_card():
+    from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION
+
+    assert len(DESCRIPTION) <= 512
+    assert len(SHORT_DESCRIPTION) <= 120
+    assert "<" not in DESCRIPTION
+    assert "База знаний" in DESCRIPTION
+
+
 def test_site_button_uses_webapp_only_for_https():
     from app.bot.handlers import site_button
 

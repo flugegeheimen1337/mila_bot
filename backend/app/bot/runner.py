@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 
 from app.bot.handlers import router
+from app.bot.preview import DESCRIPTION, SHORT_DESCRIPTION
 from app.core.config import get_settings
 from app.core.logging import setup_logging
 
@@ -55,6 +56,11 @@ async def prepare(bot: Bot) -> None:
         await bot.set_chat_menu_button(
             menu_button=MenuButtonWebApp(text="База знаний", web_app=WebAppInfo(url=settings.app_public_url))
         )
+    try:
+        await bot.set_my_description(description=DESCRIPTION)
+        await bot.set_my_short_description(short_description=SHORT_DESCRIPTION)
+    except Exception:
+        logger.warning("bot_description_not_set")
 
 
 async def main() -> None:
