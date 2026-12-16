@@ -1,4 +1,5 @@
-export function creditsLabel(count: number): string {
+export function creditsLabel(count: number, lang: "ru" | "en" = "ru"): string {
+  if (lang === "en") return `${count} ${Math.abs(count) === 1 ? "case" : "cases"}`;
   const n = Math.abs(count);
   const n10 = n % 10;
   const n100 = n % 100;
@@ -8,7 +9,8 @@ export function creditsLabel(count: number): string {
   return `${count} ${word}`;
 }
 
-export function monthsLabel(count: number): string {
+export function monthsLabel(count: number, lang: "ru" | "en" = "ru"): string {
+  if (lang === "en") return `${count} ${count === 1 ? "month" : "months"}`;
   const n10 = count % 10;
   const n100 = count % 100;
   let word = "месяцев";
@@ -26,9 +28,9 @@ export function formatMoney(minor: number, currency: string): string {
   }).format(minor / 100);
 }
 
-export function formatDate(iso: string | null | undefined, timeZone = "Europe/Moscow"): string {
+export function formatDate(iso: string | null | undefined, timeZone = "Europe/Moscow", lang: "ru" | "en" = "ru"): string {
   if (!iso) return "";
-  return new Intl.DateTimeFormat("ru-RU", {
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "ru-RU", {
     day: "numeric",
     month: "long",
     year: "numeric",

@@ -2,18 +2,19 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useState } from "react";
 
 import { useAuth } from "../auth";
-
-const items = [
-  { to: "/", label: "Главная", icon: HomeIcon, end: true },
-  { to: "/catalog", label: "Каталог", icon: GridIcon, end: false },
-  { to: "/library", label: "Библиотека", icon: BookIcon, end: false },
-  { to: "/profile", label: "Профиль", icon: UserIcon, end: false },
-];
+import { documentTitle, LanguageButton, useI18n } from "../i18n";
 
 export function Shell() {
   const { settings } = useAuth();
+  const { t, lang } = useI18n();
   const [menu, setMenu] = useState(false);
   const navigate = useNavigate();
+  const items = [
+    { to: "/", label: t.home, icon: HomeIcon, end: true },
+    { to: "/catalog", label: t.catalog, icon: GridIcon, end: false },
+    { to: "/library", label: t.library, icon: BookIcon, end: false },
+    { to: "/profile", label: t.profile, icon: UserIcon, end: false },
+  ];
   return (
     <div className="app-frame">
       <aside className="side-nav">
@@ -26,16 +27,18 @@ export function Shell() {
           </NavLink>
         ))}
         <NavLink to="/packages" className={({ isActive }) => (isActive ? "active" : "")}>
-          Пакеты
+          {t.packages}
         </NavLink>
+        <LanguageButton onDark />
       </aside>
       <div>
         <header className="topbar">
-          <button className="icon-btn menu-btn" aria-label="Меню" onClick={() => setMenu(true)}>
+          <button className="icon-btn menu-btn" aria-label={t.menu} onClick={() => setMenu(true)}>
             <MenuIcon />
           </button>
           <div className="wordmark">BAAV <span>CASEBOOK</span></div>
-          <button className="icon-btn" aria-label="Уведомления" onClick={() => navigate("/profile/settings")}>
+          <LanguageButton onDark />
+          <button className="icon-btn bell" aria-label={t.notifications} onClick={() => navigate("/profile/settings")}>
             <BellIcon />
           </button>
         </header>
@@ -52,13 +55,13 @@ export function Shell() {
       {menu && (
         <div className="sheet" onClick={() => setMenu(false)}>
           <div className="panel" onClick={(event) => event.stopPropagation()}>
-            <h2 style={{ marginTop: 0 }}>Меню</h2>
+            <h2 style={{ marginTop: 0 }}>{t.menu}</h2>
             <div className="menu">
-              <button className="row-btn" onClick={() => navigate("/packages")}>Пакеты разборов</button>
-              <button className="row-btn" onClick={() => navigate("/profile/support")}>Поддержка</button>
+              <button className="row-btn" onClick={() => navigate("/packages")}>{t.packageCases}</button>
+              <button className="row-btn" onClick={() => navigate("/profile/support")}>{t.support}</button>
               {(settings?.documents || []).map((doc) => (
                 <button key={doc.code} className="row-btn" onClick={() => navigate(`/legal/${doc.code}`)}>
-                  {doc.title}
+                  {documentTitle(doc.title, lang)}
                 </button>
               ))}
             </div>

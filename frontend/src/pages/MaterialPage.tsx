@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { ApiError, api } from "../lib/api";
 import { creditsLabel } from "../lib/format";
 import type { MaterialDetail } from "../types";
@@ -20,6 +21,7 @@ function splitSections(html: string) {
 export function MaterialPage() {
   const { id } = useParams();
   const { me, refresh } = useAuth();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [confirm, setConfirm] = useState(false);
@@ -44,7 +46,7 @@ export function MaterialPage() {
         navigate("/packages");
         return;
       }
-      setError(reason instanceof Error ? reason.message : "Не удалось открыть материал");
+      setError(reason instanceof Error ? reason.message : t.openFailed);
     },
   });
   const favorite = useMutation({
@@ -56,7 +58,7 @@ export function MaterialPage() {
   });
 
   if (material.isLoading) return <main className="screen"><div className="skeleton" style={{ height: 280 }} /></main>;
-  if (material.isError || !material.data) return <main className="screen"><div className="error-box">Материал недоступен.</div></main>;
+  if (material.isError || !material.data) return <main className="screen"><div className="error-box">{t.materialUnavailable}</div></main>;
   const item = material.data;
   const sections = splitSections(item.body_html || "");
   const active = sections.find((section) => section.id === tab);
@@ -65,14 +67,14 @@ export function MaterialPage() {
     <main className="screen">
       <div className="hero">
         {item.cover_url ? <img src={item.cover_url} alt="" /> : <div className="cover" style={{ height: 280 }} />}
-        {item.has_access && <span className="badge">Материал открыт</span>}
+        {item.has_access && <span className="badge">{t.materialOpen}</span>}
       </div>
       <h1>{item.title}</h1>
       <p className="muted">{item.category?.title}</p>
       {item.content_outline && <p className="lede">{item.content_outline}</p>}
       {item.has_access && (
         <div className="chips material-tabs">
-          <button type="button" className={tab === "about" ? "chip active" : "chip"} onClick={() => setTab("about")}>Описание</button>
+          <button type="button" className={tab === "about" ? "chip active" : "chip"} onClick={() => setTab("about")}>{t.about}</button>
           {sections.map((section) => (
             <button key={section.id} type="button" className={tab === section.id ? "chip active" : "chip"} onClick={() => setTab(section.id)}>
               {section.title}
@@ -82,7 +84,7 @@ export function MaterialPage() {
       )}
       {(tab === "about" || !item.has_access) && (
         <section className="callout">
-          <h2 style={{ marginTop: 0 }}>О материале</h2>
+          <h2 style={{ marginTop: 0 }}>{t.aboutMaterial}</h2>
           <p>{item.summary}</p>
         </section>
       )}
@@ -104,30 +106,30 @@ export function MaterialPage() {
       )}
       {!item.has_access && (
         <div className="sticky-action">
-          <button className="btn-primary" onClick={() => setConfirm(true)}>Открыть за 1 разбор</button>
-          <p className="muted" style={{ textAlign: "center" }}>Внутри: текст разбора и {item.gallery_count} фото</p>
+          <button className="btn-primary" onClick={() => setConfirm(true)}>{t.openForOne}</button>
+          <p className="muted" style={{ textAlign: "center" }}>{t.inside} {item.gallery_count} {t.photos}</p>
         </div>
       )}
       {item.has_access && (
-        <button className="btn-ghost" onClick={() => favorite.mutate()}>{item.favorite ? "Убрать из избранного" : "В избранное"}</button>
+        <button className="btn-ghost" onClick={() => favorite.mutate()}>{item.favorite ? t.removeFavorite : t.addFavorite}</button>
       )}
       {error && <p className="error-box">{error}</p>}
       {confirm && (
         <div className="sheet" onClick={() => setConfirm(false)}>
           <div className="panel" onClick={(event) => event.stopPropagation()}>
-            <h2>Открыть материал?</h2>
-            <p>Спишется 1 разбор. Останется {creditsLabel(Math.max((me?.balance || 0) - 1, 0))}. Повторное открытие бесплатное.</p>
+            <h2>{t.openQuestion}</h2>
+            <p>{t.spend} {creditsLabel(Math.max((me?.balance || 0) - 1, 0), lang)}. {t.reopenFree}</p>
             <button className="btn-primary" disabled={open.isPending} onClick={() => open.mutate()}>
-              {open.isPending ? "Открываем..." : "Подтвердить"}
+              {open.isPending ? t.opening : t.confirm}
             </button>
-            <button className="btn-ghost" onClick={() => setConfirm(false)}>Отмена</button>
-            {(me?.balance || 0) < 1 && <Link to="/packages">Купить пакет</Link>}
+            <button className="btn-ghost" onClick={() => setConfirm(false)}>{t.cancel}</button>
+            {(me?.balance || 0) < 1 && <Link to="/packages">{t.buyPackage}</Link>}
           </div>
         </div>
       )}
       {photo && (
         <div className="lightbox">
-          <button className="btn-ghost" style={{ color: "white" }} onClick={() => setPhoto(null)}>Закрыть</button>
+          <button className="btn-ghost" style={{ color: "white" }} onClick={() => setPhoto(null)}>{t.close}</button>
           <img src={photo} alt="" />
         </div>
       )}

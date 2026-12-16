@@ -2,12 +2,14 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { creditsLabel, formatDate } from "../lib/format";
 import type { MaterialCard, Page } from "../types";
 
 export function HomePage() {
   const { me, settings } = useAuth();
+  const { t, lang } = useI18n();
   const materials = useQuery({
     queryKey: ["materials", "home"],
     queryFn: () => api<Page<MaterialCard>>("/api/materials?page_size=8"),
@@ -18,37 +20,37 @@ export function HomePage() {
       <div className={`home-grid ${materials.data?.items.length ? "" : "single"}`}>
         <section>
           <h1>
-            Добро пожаловать
-            <span className="title-brand">в {settings?.app_name || "BAAV CASEBOOK"}</span>
+            {t.welcome}
+            <span className="title-brand">{t.welcomeTo} {settings?.app_name || "BAAV CASEBOOK"}</span>
           </h1>
-          <p className="lede">{settings?.app_subtitle}</p>
+          <p className="lede">{lang === "en" ? t.subtitle : settings?.app_subtitle}</p>
           <form className="search" action="/catalog">
             <SearchIcon />
-            <input name="q" placeholder="Поиск по материалам" aria-label="Поиск по материалам" />
+            <input name="q" placeholder={t.searchMaterials} aria-label={t.searchMaterials} />
           </form>
           <Link to="/packages" className="balance">
-            <span>Баланс</span>
-            <strong>{creditsLabel(me?.balance || 0)}</strong>
-            <p>Доступно для открытия материалов</p>
+            <span>{t.balance}</span>
+            <strong>{creditsLabel(me?.balance || 0, lang)}</strong>
+            <p>{t.balanceHint}</p>
           </Link>
           <Link to="/catalog" className="hint">
-            Чтобы выбрать кейс, перейдите в каталог <span>→</span>
+            {t.pickCase} <span>→</span>
           </Link>
           {active && (
             <div className="package-card">
               <div className="mark">▣</div>
               <div>
-                <strong>Пакет активен</strong>
-                <div className="muted">до {formatDate(active.expires_at, settings?.display_timezone)}</div>
+                <strong>{t.packageActive}</strong>
+                <div className="muted">{t.until} {formatDate(active.expires_at, settings?.display_timezone, lang)}</div>
               </div>
-              <b>{creditsLabel(active.credits_remaining)}</b>
+              <b>{creditsLabel(active.credits_remaining, lang)}</b>
             </div>
           )}
         </section>
         {(materials.isLoading || (materials.data?.items.length ?? 0) > 0) && <section>
           <div className="section-head">
-            <h2>Популярные темы</h2>
-            <Link to="/catalog">Смотреть все</Link>
+            <h2>{t.popular}</h2>
+            <Link to="/catalog">{t.seeAll}</Link>
           </div>
           {materials.isLoading && <div className="skeleton" />}
           <div className="h-scroll">

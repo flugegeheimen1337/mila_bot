@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth";
+import { useI18n } from "../i18n";
 import { ApiError, api } from "../lib/api";
 import { creditsLabel, formatMoney, monthsLabel } from "../lib/format";
 import { paymentMethods } from "../lib/payments";
@@ -10,6 +11,7 @@ import type { Offer, Order } from "../types";
 
 export function PackagesPage() {
   const { settings, me, refresh } = useAuth();
+  const { t, lang } = useI18n();
   const navigate = useNavigate();
   const offers = useQuery({
     queryKey: ["packages"],
@@ -37,7 +39,7 @@ export function PackagesPage() {
 
   const buy = useMutation({
     mutationFn: async () => {
-      if (!current || !chosen) throw new ApiError(409, "unavailable", "Оплата сейчас недоступна");
+      if (!current || !chosen) throw new ApiError(409, "unavailable", t.payDown);
       return api<Order>("/api/orders", {
         method: "POST",
         body: JSON.stringify({
@@ -56,7 +58,7 @@ export function PackagesPage() {
       if (order.provider === "stars" && order.confirmation_url && window.Telegram?.WebApp?.openInvoice) {
         window.Telegram.WebApp.openInvoice(order.confirmation_url, () => {
           refresh();
-          setMessage("Если оплата прошла, баланс обновится в течение нескольких секунд.");
+          setMessage(t.payPending);
         });
         return;
       }
@@ -64,9 +66,9 @@ export function PackagesPage() {
         window.location.href = order.confirmation_url;
         return;
       }
-      setMessage("Счёт создан, но ссылка на оплату не получена.");
+      setMessage(t.invoiceNoLink);
     },
-    onError: (reason) => setMessage(reason instanceof Error ? reason.message : "Не удалось создать заказ"),
+    onError: (reason) => setMessage(reason instanceof Error ? reason.message : t.orderFailed),
   });
 
   const price = current
@@ -77,8 +79,8 @@ export function PackagesPage() {
 
   return (
     <main className="screen">
-      <h1>Выберите пакет разборов</h1>
-      <p className="lede">Откройте нужные материалы и получайте экспертные знания в удобном формате. Пакет не продлевается автоматически.</p>
+      <h1>{t.choosePackage}</h1>
+      <p className="lede">{t.packageLede}</p>
       <div className="list">
         {offers.data?.items.map((item) => (
           <button
@@ -88,39 +90,40 @@ export function PackagesPage() {
           >
             <span>{current?.id === item.id ? "●" : "○"}</span>
             <span>
-              <strong>{creditsLabel(item.credits)}</strong>
-              <small className="muted" style={{ display: "block" }}>Доступ на {monthsLabel(item.duration_months)}</small>
-              {item.is_recommended && <span className="recommend">Рекомендуем</span>}
+              <strong>{creditsLabel(item.credits, lang)}</strong>
+              <small className="muted" style={{ display: "block" }}>{t.accessFor} {monthsLabel(item.duration_months, lang)}</small>
+              {item.is_recommended && <span className="recommend">{t.recommended}</span>}
             </span>
             <span className="price">{chosen?.provider === "stars" ? formatMoney(item.price_xtr, "XTR") : formatMoney(item.price_rub_kopecks, "RUB")}</span>
           </button>
         ))}
       </div>
-      <h2>Способ оплаты</h2>
+      <h2>{t.payMethod}</h2>
       <div className="pay-methods">
-        {methods.length === 0 && <div className="empty">Оплата временно недоступна.</div>}
+        {methods.length === 0 && <div className="empty">{t.payUnavailable}</div>}
         {methods.map((item) => (
           <button key={item.id} className={`offer ${chosen?.id === item.id ? "selected" : ""}`} onClick={() => setMethod(item.id)}>
             <span>{chosen?.id === item.id ? "●" : "○"}</span>
-            <span>{item.label}</span>
+            <span>{item.id === "card" ? t.payCard : item.id === "sbp" ? t.paySbp : item.id === "mock" ? t.payMock : item.label}</span>
             <span />
           </button>
         ))}
       </div>
+      {chosen?.id === "card" && <p className="muted">{t.mirNote}</p>}
       {chosen?.provider === "yookassa" && (
         <label className="email-field">
-          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder="Email для чека" aria-label="Email для чека" />
-          <small className="muted">Магазин отправляет чек на эту почту. Без неё оплата не создаётся.</small>
+          <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder={t.emailReceipt} aria-label={t.emailReceipt} />
+          <small className="muted">{t.emailHint}</small>
         </label>
       )}
-      {chosen?.provider === "mock" && <p className="muted">Тестовая оплата доступна только в среде разработки и не списывает деньги.</p>}
+      {chosen?.provider === "mock" && <p className="muted">{t.mockNote}</p>}
       <div className="sticky-action">
         <button
           className="btn-primary"
           disabled={!current || !chosen || buy.isPending || (chosen?.provider === "yookassa" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
           onClick={() => buy.mutate()}
         >
-          {buy.isPending ? "Создаём счёт..." : `Оплатить ${price}`}
+          {buy.isPending ? t.creatingInvoice : `${t.pay} ${price}`}
         </button>
       </div>
       {message && <p className="callout">{message}</p>}

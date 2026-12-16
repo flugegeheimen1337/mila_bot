@@ -133,7 +133,9 @@ async def start(message: Message, command: CommandObject) -> None:
         await _confirm_browser_login(message, "admin" if args[0] == "a" else "user", args[1:])
         return
     await _remember(message)
-    await _clear_keyboard(message)
+    name = message.from_user.first_name if message.from_user else ""
+    text, _title = await _text("bot_start", {"first_name": name, "name_part": f", {name}" if name else ""})
+    await _reply(message, text)
 
 
 async def _confirm_browser_login(message: Message, purpose: str, code: str) -> None:
