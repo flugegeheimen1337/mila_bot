@@ -623,21 +623,21 @@ def test_bot_reply_removes_the_old_keyboard():
         def __init__(self, log: list) -> None:
             self.log = log
 
-        async def edit_reply_markup(self, reply_markup=None) -> None:
-            self.log.append(type(reply_markup).__name__)
+        async def delete(self) -> None:
+            self.log.append("deleted")
 
     class Msg:
         def __init__(self) -> None:
             self.log: list = []
 
         async def answer(self, text: str, reply_markup=None, parse_mode=None) -> Sent:
-            self.log.append(type(reply_markup).__name__)
+            self.log.append(type(reply_markup).__name__ if reply_markup is not None else "none")
             return Sent(self.log)
 
     message = Msg()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть", url="https://baav.example")]])
     asyncio.run(_answer(message, "Текст", keyboard))
-    assert message.log == ["ReplyKeyboardRemove", "InlineKeyboardMarkup"]
+    assert message.log == ["ReplyKeyboardRemove", "deleted", "InlineKeyboardMarkup"]
 
 
 def test_site_button_uses_webapp_only_for_https():
