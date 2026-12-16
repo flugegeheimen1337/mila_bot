@@ -765,8 +765,8 @@ function Settings() {
       <label>Ссылка поддержки
         <input defaultValue={data.support_url?.value || ""} onBlur={(event) => save("support_url", { value: event.target.value })} />
       </label>
-      <label>Пользовательское соглашение
-        <textarea defaultValue={data.legal_terms?.html || ""} onBlur={(event) => save("legal_terms", { title: "Пользовательское соглашение", html: event.target.value })} />
+      <label>Согласие на обработку персональных данных
+        <textarea defaultValue={data.legal_terms?.html || ""} onBlur={(event) => save("legal_terms", { title: data.legal_terms?.title || "Согласие на обработку персональных данных", html: event.target.value })} />
       </label>
       {message && <p className="ok">{message}</p>}
     </section>
