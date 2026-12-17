@@ -25,7 +25,15 @@ h1 { margin: 0 0 18px; font-size: 34px; letter-spacing: -0.02em; line-height: 1.
 h2 { margin: 0 0 12px; font-size: 24px; letter-spacing: -0.015em; }
 label { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; }
 input, textarea, select { width: 100%; box-sizing: border-box; border: 1px solid rgba(80, 38, 56, 0.16); border-radius: 12px; padding: 10px 12px; background: #fffdf9; margin: 0; font: inherit; }
-textarea { min-height: 90px; }
+textarea {
+  min-height: 88px;
+  max-height: 560px;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+textarea.tall { min-height: 180px; }
 label.check { flex-direction: row; align-items: center; width: fit-content; gap: 8px; margin-bottom: 8px; }
 input[type="checkbox"] { width: 18px; height: 18px; padding: 0; flex: none; }
 .card > button, form > button { margin-top: 4px; }
@@ -47,6 +55,7 @@ input[type="checkbox"] { width: 18px; height: 18px; padding: 0; flex: none; }
 .table td:last-child { border-right: 1px solid rgba(80, 38, 56, 0.08); border-radius: 0 16px 16px 0; }
 .table .num, .table .end { text-align: right; white-space: nowrap; }
 .table .end { width: 132px; }
+.table .status { width: 1%; white-space: nowrap; }
 .table tbody tr.clickable { cursor: pointer; }
 .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-family: var(--sans); font-weight: 500; }
 .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 10px; background: #e1ecef; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -54,6 +63,7 @@ input[type="checkbox"] { width: 18px; height: 18px; padding: 0; flex: none; }
 .pill.ok { background: #e7f3ea; color: #2f6b4f; }
 .pill.bad { background: #f8e4e6; color: #8d3b45; }
 .row-head, .actions { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.button-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card { margin-bottom: 12px; }
 .login { max-width: 420px; margin: 10vh auto; }
 .login a { display: flex; justify-content: center; text-decoration: none; background: #502638; color: white; border-radius: 12px; padding: 10px 14px; }

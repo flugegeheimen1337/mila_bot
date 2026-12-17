@@ -455,13 +455,13 @@ function Categories() {
       </form>
       <table className="table">
         <thead>
-          <tr><th>Название</th><th>Статус</th><th className="end"></th><th className="end"></th></tr>
+          <tr><th>Название</th><th className="status">Статус</th><th className="end"></th><th className="end"></th></tr>
         </thead>
         <tbody>
           {list.data?.items.map((item, index, items) => (
             <tr key={item.id}>
               <td>{item.parent_id ? "— " : ""}{item.title}</td>
-              <td>{item.is_archived ? "архив" : "активна"}</td>
+              <td className="status">{item.is_archived ? "архив" : "активна"}</td>
               <td className="end">
                 {index > 0 && (
                   <button
@@ -596,36 +596,48 @@ function UserCard() {
   const [reason, setReason] = useState("Корректировка по обращению");
   const [credits, setCredits] = useState(1);
   const [error, setError] = useState("");
-  const data = user.data as { first_name?: string; balance?: number; is_blocked?: boolean; packages?: { id: string; title: string; credits_remaining: number; status: string }[] } | undefined;
+  const data = user.data as {
+    first_name?: string;
+    last_name?: string;
+    username?: string;
+    balance?: number;
+    library_count?: number;
+    is_blocked?: boolean;
+    packages?: { id: string; title: string; credits_remaining: number; status: string }[];
+  } | undefined;
   if (!data) return <p>Загрузка...</p>;
+  const name = [data.first_name, data.last_name].filter(Boolean).join(" ") || "Пользователь";
   return (
     <section>
-      <h1>{String(data.first_name)}</h1>
-      <p>Баланс: {String(data.balance)}. {data.is_blocked ? "Заблокирован" : "Активен"}</p>
+      <h1>{name}</h1>
+      <p className="hint">{data.username ? `@${data.username}` : "без username"}</p>
+      <p>Баланс: {String(data.balance)}. В библиотеке: {String(data.library_count ?? 0)}. {data.is_blocked ? "Заблокирован" : "Активен"}</p>
       <label>Причина<input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
       <label>Разборы<input type="number" value={credits} onChange={(event) => setCredits(Number(event.target.value))} /></label>
-      <button
-        onClick={async () => {
-          try {
-            await api(`/api/admin/users/${id}/credits`, { method: "POST", body: JSON.stringify({ credits, duration_months: 1, reason }) });
-            setError("");
-            queryClient.invalidateQueries({ queryKey: ["user", id] });
-          } catch (reasonError) {
-            setError(reasonError instanceof ApiError ? reasonError.message : "Ошибка");
+      <div className="button-row">
+        <button
+          onClick={async () => {
+            try {
+              await api(`/api/admin/users/${id}/credits`, { method: "POST", body: JSON.stringify({ credits, duration_months: 1, reason }) });
+              setError("");
+              queryClient.invalidateQueries({ queryKey: ["user", id] });
+            } catch (reasonError) {
+              setError(reasonError instanceof ApiError ? reasonError.message : "Ошибка");
+            }
+          }}
+        >
+          Начислить
+        </button>
+        <button
+          onClick={() =>
+            api(`/api/admin/users/${id}/block`, { method: "POST", body: JSON.stringify({ blocked: !data.is_blocked, reason }) }).then(() =>
+              queryClient.invalidateQueries({ queryKey: ["user", id] }),
+            )
           }
-        }}
-      >
-        Начислить
-      </button>
-      <button
-        onClick={() =>
-          api(`/api/admin/users/${id}/block`, { method: "POST", body: JSON.stringify({ blocked: !data.is_blocked, reason }) }).then(() =>
-            queryClient.invalidateQueries({ queryKey: ["user", id] }),
-          )
-        }
-      >
-        {data.is_blocked ? "Разблокировать" : "Заблокировать"}
-      </button>
+        >
+          {data.is_blocked ? "Разблокировать" : "Заблокировать"}
+        </button>
+      </div>
       {(data.packages || []).map((item) => (
         <p key={item.id}>{item.title}: {item.credits_remaining} · {item.status}</p>
       ))}
@@ -738,7 +750,7 @@ function Notifications() {
                 : "В фигурных скобках подставляются имя, пакет и даты. Тег <b> делает фрагмент жирным."}
           </p>
           <label>Название <input name="title" defaultValue={item.title} /></label>
-          <label>Текст <textarea name="body" defaultValue={item.body} /></label>
+          <label>Текст <textarea className="tall" name="body" defaultValue={item.body} /></label>
           <label className="check"><input name="active" type="checkbox" defaultChecked={item.is_active} /> Использовать этот текст</label>
           <button>Сохранить текст</button>
         </form>
@@ -748,8 +760,10 @@ function Notifications() {
       <label>Текст
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={5} />
       </label>
-      <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(true)}>Показать число получателей</button>
-      <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(false)}>Отправить</button>
+      <div className="button-row">
+        <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(true)}>Показать число получателей</button>
+        <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(false)}>Отправить</button>
+      </div>
       {preview && <p className="ok">{preview}</p>}
     </section>
   );
@@ -780,8 +794,14 @@ function Settings() {
       <label>Ссылка поддержки
         <input defaultValue={data.support_url?.value || ""} onBlur={(event) => save("support_url", { value: event.target.value })} />
       </label>
-      <label>Согласие на обработку персональных данных
-        <textarea defaultValue={data.legal_terms?.html || ""} onBlur={(event) => save("legal_terms", { title: data.legal_terms?.title || "Согласие на обработку персональных данных", html: event.target.value })} />
+      <label>{data.legal_terms?.title || "Согласие на обработку персональных данных"}
+        <textarea className="tall" defaultValue={data.legal_terms?.html || ""} onBlur={(event) => save("legal_terms", { title: data.legal_terms?.title || "Согласие на обработку персональных данных", html: event.target.value })} />
+      </label>
+      <label>{data.legal_privacy?.title || "Политика конфиденциальности"}
+        <textarea className="tall" defaultValue={data.legal_privacy?.html || ""} onBlur={(event) => save("legal_privacy", { title: data.legal_privacy?.title || "Политика конфиденциальности", html: event.target.value })} />
+      </label>
+      <label>{data.legal_offer?.title || "Публичная оферта"}
+        <textarea className="tall" defaultValue={data.legal_offer?.html || ""} onBlur={(event) => save("legal_offer", { title: data.legal_offer?.title || "Публичная оферта", html: event.target.value })} />
       </label>
       {message && <p className="ok">{message}</p>}
     </section>
