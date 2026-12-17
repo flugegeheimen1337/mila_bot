@@ -4,7 +4,18 @@ from io import BytesIO
 
 from PIL import Image
 
-from app.services.notifications import broadcast_requests
+from app.services.notifications import broadcast_requests, render_notice, telegram_html
+
+
+def test_broadcast_keeps_bold_and_escapes_the_rest():
+    assert telegram_html("Цена <b>690</b> <script>alert(1)</script>") == "Цена <b>690</b>"
+    assert telegram_html('<b onclick="x">690</b>') == "<b>690</b>"
+    assert telegram_html("{balance}") == "{balance}"
+    assert telegram_html("<b><i>жирный курсив</i></b>") == "<b><i>жирный курсив</i></b>"
+
+
+def test_broadcast_sends_bold_instead_of_showing_the_tag():
+    assert render_notice("broadcast_manual", "{message}", {"message": "Цена <b>690</b>"}) == "Цена <b>690</b>"
 
 
 def test_text_broadcast_is_one_message():

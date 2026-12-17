@@ -54,7 +54,7 @@ from app.services.auth_service import (
     login_url,
 )
 from app.services.balance import adjust_package, grant_package, sum_balance
-from app.services.notifications import enqueue, render_template
+from app.services.notifications import enqueue, render_notice, render_template, telegram_html
 from app.services.sanitize import sanitize_html
 from app.services.settings_store import EDITABLE, get_raw, public_settings, put_raw
 from app.services.slug import slugify
@@ -885,7 +885,10 @@ async def update_template(
     if row is None:
         raise AppError("not_found", "Шаблон не найден", 404)
     row.title = body.title
-    row.body = body.body
+    cleaned = telegram_html(body.body)
+    if not cleaned:
+        raise AppError("empty_template", "В тексте не осталось сообщения", 422)
+    row.body = cleaned
     row.is_active = body.is_active
     row.updated_at = utcnow()
     await write_audit(db, admin, "template.update", "notification_template", code)
@@ -984,7 +987,7 @@ async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notif
                 )
             )
         ).all()
-        sample = render_template("{message}", {"message": message})
+        sample = render_notice("broadcast_manual", "{message}", {"message": message})
         if body.preview_only:
             return {"recipients": len(users), "text": sample, "media": len(attachments)}
         campaign = uuid.uuid4()

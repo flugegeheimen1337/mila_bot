@@ -4,6 +4,7 @@ import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-
 
 import { ApiError, api, clearToken, getToken, saveToken } from "./api";
 import { RichEditor } from "./editor";
+import { MessageEditor } from "./message-editor";
 
 type Material = {
   id: string;
@@ -781,19 +782,19 @@ function Notifications() {
             {item.code === "bot_open_button" || item.code === "bot_support_button"
               ? "В боте виден текст из поля «Название». Нижнее поле — пометка для себя."
               : item.code === "bot_start"
-                ? "Этот текст уходит каждому, кто нажимает «Старт», вместе с кнопкой открытия базы. Он же попадает в карточку пустого чата."
-                : "В фигурных скобках подставляются имя, пакет и даты. Тег <b> делает фрагмент жирным."}
+                ? "Этот текст уходит каждому, кто нажимает «Старт», вместе с кнопкой открытия базы. Выделите фрагмент и нажмите Ж, К, Ч или З: так он придёт в сообщении. В карточке пустого чата остаётся обычный текст."
+                : "Выделите фрагмент и нажмите Ж, К, Ч или З. Слова в фигурных скобках оставьте: бот подставит имя, пакет и даты."}
           </p>
           <label>Название <input name="title" defaultValue={item.title} /></label>
-          <label>Текст <textarea className="tall" name="body" defaultValue={item.body} /></label>
+          <label>Текст <MessageEditor name="body" value={item.body} /></label>
           <label className="check"><input name="active" type="checkbox" defaultChecked={item.is_active} /> Использовать этот текст</label>
           <button>Сохранить текст</button>
         </form>
       ))}
       <h2>Рассылка всем</h2>
-      <p className="hint">Сообщение уйдёт каждому, кто запускал бота и не заблокировал его. Можно приложить до 10 фото или видео MP4 до 50 МБ. Короткий текст станет подписью к файлу. Текст длиннее 1024 знаков уйдёт следом отдельным сообщением. Повторная отправка создаёт новую рассылку.</p>
+      <p className="hint">Сообщение уйдёт каждому, кто запускал бота и не заблокировал его. Выделите текст и нажмите Ж, К, Ч или З — в боте придёт оформление, не теги. Можно приложить до 10 фото или видео MP4 до 50 МБ. Короткий текст станет подписью к файлу. Текст длиннее 1024 знаков уйдёт следом отдельным сообщением.</p>
       <label>Текст
-        <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={5} />
+        <MessageEditor value={draft} onChange={setDraft} />
       </label>
       <label>Фото или видео
         <input
