@@ -2,9 +2,12 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.content.legal_documents import LEGAL, is_placeholder
 from app.core.config import get_settings
 from app.models import AppSetting
 from app.services.timeutil import utcnow
+
+SUPPORT_CONTACT = "baavsmp@gmail.com, +7 977 747-69-55"
 
 SECRET_MARKERS = ("token", "secret", "password", "api_key")
 
@@ -33,13 +36,8 @@ DEFAULTS: dict[str, dict] = {
         "payment_subject": "service",
         "receipt_item_name": "Доступ к пакету материалов базы знаний",
     },
-    "legal_terms": {"title": "Пользовательское соглашение", "html": "<p>Текст соглашения будет добавлен администратором.</p>"},
-    "legal_privacy": {
-        "title": "Политика конфиденциальности",
-        "html": "<p>Текст политики будет добавлен администратором.</p>",
-    },
-    "legal_offer": {"title": "Публичная оферта", "html": "<p>Текст оферты будет добавлен администратором.</p>"},
 }
+DEFAULTS.update(LEGAL)
 
 EDITABLE = set(DEFAULTS)
 
@@ -49,6 +47,27 @@ async def get_raw(session: AsyncSession, key: str) -> dict:
     if row is None:
         return DEFAULTS.get(key, {})
     return row.value
+
+
+async def ensure_customer_content(session: AsyncSession) -> None:
+    """Publish the supplied legal texts and support contact when the database still has blanks."""
+
+    for key, value in LEGAL.items():
+        row = await session.get(AppSetting, key)
+        if row is None:
+            session.add(AppSetting(key=key, value=value, updated_at=utcnow()))
+            continue
+        current = row.value or {}
+        if is_placeholder(current.get("html")):
+            row.value = value
+            row.updated_at = utcnow()
+    contact = await session.get(AppSetting, "support_contact")
+    supplied = {"value": SUPPORT_CONTACT}
+    if contact is None:
+        session.add(AppSetting(key="support_contact", value=supplied, updated_at=utcnow()))
+    elif not str((contact.value or {}).get("value") or "").strip():
+        contact.value = supplied
+        contact.updated_at = utcnow()
 
 
 async def put_raw(session: AsyncSession, key: str, value: dict) -> None:
@@ -96,7 +115,7 @@ async def public_settings(session: AsyncSession) -> dict:
             "dev_login": settings.allow_dev_login,
         },
         "documents": [
-            {"code": "terms", "title": (await get_raw(session, "legal_terms")).get("title") or "Пользовательское соглашение"},
+            {"code": "terms", "title": (await get_raw(session, "legal_terms")).get("title") or "Согласие на обработку персональных данных"},
             {"code": "privacy", "title": (await get_raw(session, "legal_privacy")).get("title") or "Политика конфиденциальности"},
             {"code": "offer", "title": (await get_raw(session, "legal_offer")).get("title") or "Публичная оферта"},
         ],

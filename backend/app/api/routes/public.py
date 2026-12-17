@@ -9,6 +9,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import get_redis
 from app.models import PaymentEvent
 from app.payments.service import apply_remote_payment
+from app.services.sanitize import sanitize_html
 from app.services.settings_store import get_raw, public_settings
 
 router = APIRouter(tags=["public"])
@@ -37,7 +38,7 @@ async def legal(code: str, db: AsyncSession = Depends(get_db)):
     if key is None:
         raise AppError("not_found", "Документ не найден", 404)
     raw = await get_raw(db, key)
-    return {"code": code, "title": raw.get("title") or code, "html": raw.get("html") or ""}
+    return {"code": code, "title": raw.get("title") or code, "html": sanitize_html(raw.get("html") or "")}
 
 
 @router.post("/payments/yookassa/webhook")

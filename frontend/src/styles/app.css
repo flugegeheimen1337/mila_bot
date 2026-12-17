@@ -223,7 +223,8 @@ img { max-width: 100%; display: block; }
 .article h2 { font-size: 22px; margin: 28px 0 8px; scroll-margin-top: 84px; }
 .article h3 { font-family: var(--serif); font-size: 20px; margin: 20px 0 8px; }
 .article p { margin: 0 0 12px; }
-.article ul { padding-left: 18px; }
+.article ul { margin: 0 0 12px; padding-left: 18px; }
+.article a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .article img { width: 100%; border-radius: 18px; margin: 8px 0; }
 .article blockquote {
   margin: 16px 0;
