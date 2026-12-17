@@ -707,19 +707,54 @@ function Notifications() {
     queryFn: () => api<{ items: { code: string; title: string; body: string; is_active: boolean }[] }>("/api/admin/notification-templates"),
   });
   const [draft, setDraft] = useState("");
+  const [files, setFiles] = useState<{ id: string; url: string; kind: "photo" | "video"; name: string }[]>([]);
   const [preview, setPreview] = useState("");
   const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  async function addFiles(selected: FileList) {
+    const room = 10 - files.length;
+    const batch = [...selected].slice(0, room);
+    if (!batch.length) return;
+    setUploading(true);
+    setPreview("");
+    try {
+      const saved: typeof files = [];
+      for (const file of batch) {
+        const body = new FormData();
+        body.append("file", file);
+        saved.push(await api("/api/admin/broadcasts/media", { method: "POST", body }));
+      }
+      setFiles((current) => [...current, ...saved].slice(0, 10));
+    } catch (reason) {
+      setPreview(reason instanceof Error ? reason.message : "Файл не загрузился");
+    } finally {
+      setUploading(false);
+    }
+  }
   async function broadcast(previewOnly: boolean) {
     const text = draft.trim();
-    if (!text) return;
-    if (!previewOnly && !window.confirm("Отправить это сообщение всем, кто не блокировал бота?")) return;
+    if (!text && files.length === 0) return;
+    const attachments = files.length ? ` Вложений: ${files.length}.` : "";
+    if (!previewOnly && !window.confirm(`Отправить это сообщение всем, кто не блокировал бота?${attachments}`)) return;
     setSending(true);
     try {
-      const result = await api<{ recipients: number; text: string }>("/api/admin/broadcasts", {
+      const result = await api<{ recipients: number; text: string; media: number }>("/api/admin/broadcasts", {
         method: "POST",
-        body: JSON.stringify({ template_code: "broadcast_manual", text, preview_only: previewOnly }),
+        body: JSON.stringify({
+          template_code: "broadcast_manual",
+          text,
+          media_ids: files.map((file) => file.id),
+          preview_only: previewOnly,
+        }),
       });
-      setPreview(previewOnly ? `Получателей: ${result.recipients}.` : `Поставлено в очередь: ${result.recipients}.`);
+      const mediaNote = result.media ? ` Вложений: ${result.media}.` : "";
+      setPreview(previewOnly ? `Получателей: ${result.recipients}.${mediaNote}` : `Поставлено в очередь: ${result.recipients}.${mediaNote}`);
+      if (!previewOnly) {
+        setDraft("");
+        setFiles([]);
+      }
+    } catch (reason) {
+      setPreview(reason instanceof Error ? reason.message : "Не отправилось");
     } finally {
       setSending(false);
     }
@@ -756,15 +791,38 @@ function Notifications() {
         </form>
       ))}
       <h2>Рассылка всем</h2>
-      <p className="hint">Сообщение уйдёт каждому, кто запускал бота и не заблокировал его. Повторная отправка создаёт новую рассылку.</p>
+      <p className="hint">Сообщение уйдёт каждому, кто запускал бота и не заблокировал его. Можно приложить до 10 фото или видео MP4 до 50 МБ. Короткий текст станет подписью к файлу. Текст длиннее 1024 знаков уйдёт следом отдельным сообщением. Повторная отправка создаёт новую рассылку.</p>
       <label>Текст
         <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={5} />
       </label>
+      <label>Фото или видео
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp,video/mp4"
+          multiple
+          disabled={uploading || files.length >= 10}
+          onChange={(event) => {
+            if (event.target.files?.length) void addFiles(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </label>
+      {files.length > 0 && (
+        <div className="media">
+          {files.map((file) => (
+            <figure key={file.id}>
+              {file.kind === "photo" ? <img src={file.url} alt="" /> : <video src={file.url} />}
+              <figcaption>{file.name}</figcaption>
+              <button type="button" onClick={() => setFiles((current) => current.filter((item) => item.id !== file.id))}>Убрать</button>
+            </figure>
+          ))}
+        </div>
+      )}
       <div className="button-row">
-        <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(true)}>Показать число получателей</button>
-        <button type="button" disabled={sending || !draft.trim()} onClick={() => broadcast(false)}>Отправить</button>
+        <button type="button" disabled={sending || uploading || (!draft.trim() && files.length === 0)} onClick={() => broadcast(true)}>Показать число получателей</button>
+        <button type="button" disabled={sending || uploading || (!draft.trim() && files.length === 0)} onClick={() => broadcast(false)}>Отправить</button>
       </div>
-      {preview && <p className="ok">{preview}</p>}
+      {preview && <p className={preview.startsWith("Получателей") || preview.startsWith("Поставлено") ? "ok" : "error"}>{preview}</p>}
     </section>
   );
 }

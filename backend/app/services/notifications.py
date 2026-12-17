@@ -23,6 +23,7 @@ class NoticeSkipped(Exception):
     """The message should not be retried."""
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
+CAPTION_LIMIT = 1024
 
 
 def render_template(body: str, values: dict) -> str:
@@ -34,6 +35,40 @@ def render_template(body: str, values: dict) -> str:
     return _PLACEHOLDER.sub(replace, body)
 
 
+def broadcast_requests(chat_id: int, text: str, media: list[dict]) -> list[tuple[str, dict]]:
+    """Telegram calls for one recipient. A caption can hold 1024 characters; a longer text follows the file."""
+
+    text = text.strip()
+    items = [item for item in media if item.get("url") and item.get("kind") in {"photo", "video"}][:10]
+    if not items:
+        if not text:
+            return []
+        return [("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML"})]
+    caption = text if text and len(text) <= CAPTION_LIMIT else ""
+    followup = text if text and not caption else ""
+    if len(items) == 1:
+        item = items[0]
+        method = "sendPhoto" if item["kind"] == "photo" else "sendVideo"
+        field = "photo" if item["kind"] == "photo" else "video"
+        body: dict = {"chat_id": chat_id, field: item["url"]}
+        if caption:
+            body["caption"] = caption
+            body["parse_mode"] = "HTML"
+        calls = [(method, body)]
+    else:
+        group = []
+        for index, item in enumerate(items):
+            entry = {"type": item["kind"], "media": item["url"]}
+            if index == 0 and caption:
+                entry["caption"] = caption
+                entry["parse_mode"] = "HTML"
+            group.append(entry)
+        calls = [("sendMediaGroup", {"chat_id": chat_id, "media": group})]
+    if followup:
+        calls.append(("sendMessage", {"chat_id": chat_id, "text": followup, "parse_mode": "HTML"}))
+    return calls
+
+
 async def enqueue(
     session: AsyncSession,
     *,
@@ -41,6 +76,7 @@ async def enqueue(
     user: User | None,
     values: dict,
     dedupe_key: str | None,
+    media: list[dict] | None = None,
 ) -> NotificationJob | None:
     if user is not None and (user.bot_blocked or user.is_erased or user.is_blocked):
         return None
@@ -49,7 +85,7 @@ async def enqueue(
             job = NotificationJob(
                 template_code=template_code,
                 user_id=user.id if user else None,
-                payload={"values": values},
+                payload={"values": values, "media": media or []},
                 status="pending",
                 scheduled_at=utcnow(),
                 dedupe_key=dedupe_key,
@@ -84,10 +120,15 @@ async def deliver_pending(session: AsyncSession, sender, limit: int = 30) -> int
             job.status = "skipped"
             job.last_error = "template_or_user_missing"
             continue
-        text = render_template(template.body, job.payload.get("values", {}))
+        payload = job.payload or {}
+        text = render_template(template.body, payload.get("values", {}))
+        media = payload.get("media") or []
         job.attempts += 1
         try:
-            await sender.send_message(user.telegram_id, text)
+            if media:
+                await sender.send_broadcast(user.telegram_id, text, media)
+            else:
+                await sender.send_message(user.telegram_id, text)
         except NoticeSkipped as exc:
             job.status = "skipped"
             job.last_error = str(exc)[:500]
