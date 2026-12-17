@@ -120,11 +120,11 @@ class StarsClient:
             {"user_id": telegram_user_id, "telegram_payment_charge_id": charge_id},
         )
 
-    async def _call(self, method: str, body: dict) -> Any:
+    async def _call(self, method: str, body: dict, timeout: float = 20) -> Any:
         if not self.token:
             raise AppError("provider_not_configured", "Telegram-бот не настроен", 503)
         owns_client = self.client is None
-        client = self.client or httpx.AsyncClient(timeout=20)
+        client = self.client or httpx.AsyncClient(timeout=timeout)
         try:
             response = await client.post(f"https://api.telegram.org/bot{self.token}/{method}", json=body)
         except httpx.HTTPError as exc:

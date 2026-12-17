@@ -20,6 +20,7 @@ from app.api.deps import (
     require_any,
 )
 from app.api.present import package_template, user_package
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import verify_login_widget
@@ -156,6 +157,7 @@ class BroadcastIn(BaseModel):
     material_id: uuid.UUID | None = None
     preview_only: bool = False
     text: str | None = Field(default=None, max_length=3500)
+    media_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
 
 class TestNoticeIn(BaseModel):
@@ -908,13 +910,63 @@ async def test_notification(
     return {"status": "queued", "text": rendered}
 
 
+_TELEGRAM_VIDEO_BYTES = 50 * 1024 * 1024
+
+
+@router.post("/broadcasts/media")
+async def upload_broadcast_media(
+    file: UploadFile = File(...),
+    admin: Admin = Depends(require_any("notifications")),
+    db: AsyncSession = Depends(get_db),
+):
+    payload = await file.read()
+    stored_data = StorageService().save(payload, file.content_type or "", file.filename or "broadcast", "public")
+    storage = StorageService()
+    if stored_data["mime_type"].startswith("video/"):
+        if stored_data["mime_type"] != "video/mp4" or stored_data["size_bytes"] > _TELEGRAM_VIDEO_BYTES:
+            storage.delete(stored_data["storage_key"])
+            if stored_data["mime_type"] != "video/mp4":
+                raise AppError("file_type", "Для рассылки загрузите видео MP4", 415)
+            raise AppError("file_too_large", "Видео для рассылки должно быть не больше 50 МБ", 413)
+    stored = StoredFile(**stored_data)
+    db.add(stored)
+    await db.flush()
+    await write_audit(db, admin, "broadcast.media", "stored_file", str(stored.id))
+    kind = "video" if stored.mime_type.startswith("video/") else "photo"
+    return {"id": str(stored.id), "url": f"/api/media/{stored.id}", "kind": kind, "name": stored.original_name}
+
+
+async def _broadcast_media(db: AsyncSession, media_ids: list[uuid.UUID]) -> list[dict]:
+    seen: list[uuid.UUID] = []
+    for media_id in media_ids:
+        if media_id not in seen:
+            seen.append(media_id)
+    if len(seen) > 10:
+        raise AppError("too_many_files", "В одной рассылке не больше 10 файлов", 422)
+    base = get_settings().app_public_url.rstrip("/")
+    items: list[dict] = []
+    for media_id in seen:
+        stored = await db.get(StoredFile, media_id)
+        if stored is None or stored.visibility != "public":
+            raise AppError("bad_media", "Файл рассылки не найден", 422)
+        if stored.mime_type.startswith("video/"):
+            kind = "video"
+        elif stored.mime_type.startswith("image/"):
+            kind = "photo"
+        else:
+            raise AppError("bad_media", "В рассылку можно добавить фото или видео MP4", 422)
+        items.append({"url": f"{base}/api/media/{stored.id}", "kind": kind})
+    return items
+
+
 @router.post("/broadcasts")
 async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notifications")), db: AsyncSession = Depends(get_db)):
     message = (body.text or "").strip()
-    manual = body.template_code == "broadcast_manual" or bool(message)
+    attachments = await _broadcast_media(db, body.media_ids)
+    manual = body.template_code == "broadcast_manual" or bool(message) or bool(attachments)
     if manual:
-        if not message:
-            raise AppError("broadcast_empty", "Напишите текст рассылки", 422)
+        if not message and not attachments:
+            raise AppError("broadcast_empty", "Напишите текст или добавьте фото или видео", 422)
         template = await db.scalar(select(NotificationTemplate).where(NotificationTemplate.code == "broadcast_manual"))
         if template is None:
             template = NotificationTemplate(code="broadcast_manual", title="Рассылка", body="{message}", is_active=True)
@@ -934,7 +986,7 @@ async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notif
         ).all()
         sample = render_template("{message}", {"message": message})
         if body.preview_only:
-            return {"recipients": len(users), "text": sample}
+            return {"recipients": len(users), "text": sample, "media": len(attachments)}
         campaign = uuid.uuid4()
         for user in users:
             await enqueue(
@@ -942,10 +994,18 @@ async def broadcast(body: BroadcastIn, admin: Admin = Depends(require_any("notif
                 template_code="broadcast_manual",
                 user=user,
                 values={"message": message, "first_name": user.first_name or ""},
+                media=attachments,
                 dedupe_key=f"broadcast:{campaign}:{user.id}",
             )
-        await write_audit(db, admin, "broadcast.create", "notification_template", "broadcast_manual", payload={"recipients": len(users)})
-        return {"recipients": len(users), "text": sample}
+        await write_audit(
+            db,
+            admin,
+            "broadcast.create",
+            "notification_template",
+            "broadcast_manual",
+            payload={"recipients": len(users), "media": len(attachments)},
+        )
+        return {"recipients": len(users), "text": sample, "media": len(attachments)}
     template = await db.scalar(select(NotificationTemplate).where(NotificationTemplate.code == body.template_code))
     if template is None:
         raise AppError("not_found", "Шаблон не найден", 404)

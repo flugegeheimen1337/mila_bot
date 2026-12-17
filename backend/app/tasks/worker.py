@@ -12,7 +12,7 @@ from app.core.logging import setup_logging
 from app.models import User, UserPackage
 from app.payments.providers import StarsClient
 from app.services.balance import expire_due_packages
-from app.services.notifications import NoticeSkipped, deliver_pending, enqueue
+from app.services.notifications import NoticeSkipped, broadcast_requests, deliver_pending, enqueue
 from app.services.settings_store import text_setting
 from app.services.timeutil import format_local, utcnow
 
@@ -29,6 +29,15 @@ class BotSender:
             raise NoticeSkipped("Бот не настроен")
         # sendMessage is not a payment method; call it through the same guarded HTTP client.
         await self.client._call("sendMessage", {"chat_id": telegram_id, "text": text, "parse_mode": "HTML"})
+
+    async def send_broadcast(self, telegram_id: int, text: str, media: list[dict]) -> None:
+        if self.client is None:
+            raise NoticeSkipped("Бот не настроен")
+        calls = broadcast_requests(telegram_id, text, media)
+        if not calls:
+            raise NoticeSkipped("Пустая рассылка")
+        for method, body in calls:
+            await self.client._call(method, body, timeout=20 if method == "sendMessage" else 120)
 
 
 async def schedule_expiry_notices(session) -> None:
