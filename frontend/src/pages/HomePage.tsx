@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { creditsLabel, formatDate } from "../lib/format";
+import { pickText } from "../lib/text";
 import type { MaterialCard, Page } from "../types";
 
 export function HomePage() {
@@ -58,8 +59,8 @@ export function HomePage() {
               <Link key={item.id} to={`/material/${item.id}`} className="h-card">
                 {item.cover_url ? <img src={item.cover_url} alt="" /> : <div className="cover" />}
                 <div>
-                  <strong>{item.title}</strong>
-                  <span className="muted">{item.category?.title}</span>
+                  <strong>{pickText(lang, item.title, item.title_en)}</strong>
+                  <span className="muted">{item.category ? pickText(lang, item.category.title, item.category.title_en) : ""}</span>
                 </div>
               </Link>
             ))}

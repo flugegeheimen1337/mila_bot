@@ -43,7 +43,11 @@ def apply_search(stmt, query: str):
         or_(
             Material.search_vector.op("@@")(tsquery),
             Material.title.ilike(like),
+            Material.title_en.ilike(like),
             Material.summary.ilike(like),
+            Material.summary_en.ilike(like),
+            Material.content_outline.ilike(like),
+            Material.content_outline_en.ilike(like),
             Material.id.in_(tag_match),
         )
     )

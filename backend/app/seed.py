@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from sqlalchemy import select
 
+from app.content.case_translations import publish_case_translations
 from app.core.config import get_settings
 from app.core.database import SessionFactory
 from app.models import (
@@ -210,6 +211,7 @@ async def bootstrap(session) -> None:
                 )
             )
     await session.flush()
+    await publish_case_translations(session)
 
 
 async def seed_demo(session) -> None:

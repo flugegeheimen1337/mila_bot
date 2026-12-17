@@ -50,7 +50,9 @@ export type Category = {
   parent_id: string | null;
   slug: string;
   title: string;
+  title_en: string;
   description: string;
+  description_en: string;
   sort_order: number;
   materials_count: number;
 };
@@ -59,15 +61,18 @@ export type MaterialCard = {
   id: string;
   slug: string;
   title: string;
+  title_en: string;
   summary: string;
+  summary_en: string;
   content_outline: string;
+  content_outline_en: string;
   status: string;
   is_featured: boolean;
   published_at: string | null;
   is_new: boolean;
   has_access: boolean;
   cover_url: string | null;
-  category: { id: string; slug: string; title: string } | null;
+  category: { id: string; slug: string; title: string; title_en: string } | null;
   tags: { slug: string; name: string }[];
 };
 
@@ -75,6 +80,7 @@ export type MaterialDetail = MaterialCard & {
   favorite: boolean;
   gallery_count: number;
   body_html: string | null;
+  body_html_en: string | null;
   gallery: { id: string; url: string; thumb_url: string | null; kind: string; caption: string }[];
 };
 

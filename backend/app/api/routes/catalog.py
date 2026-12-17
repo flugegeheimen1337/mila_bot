@@ -35,7 +35,9 @@ async def categories(user=Depends(current_user), db: AsyncSession = Depends(get_
                 "parent_id": str(row.parent_id) if row.parent_id else None,
                 "slug": row.slug,
                 "title": row.title,
+                "title_en": row.title_en,
                 "description": row.description,
+                "description_en": row.description_en,
                 "sort_order": row.sort_order,
                 "materials_count": int(counts.get(row.id, 0)),
             }
@@ -104,9 +106,11 @@ async def material_detail(material_id: uuid.UUID, user=Depends(current_user), db
     payload["gallery_count"] = hidden_media
     if has_access:
         payload["body_html"] = material.body_html
+        payload["body_html_en"] = material.body_html_en
         payload["gallery"] = await gallery(db, material.id, True)
     else:
         payload["body_html"] = None
+        payload["body_html_en"] = None
         payload["gallery"] = []
     return payload
 

@@ -87,19 +87,25 @@ class DevAdminIn(BaseModel):
 
 class CategoryIn(BaseModel):
     title: str = Field(min_length=2, max_length=200)
+    title_en: str | None = None
     slug: str | None = None
     description: str = ""
+    description_en: str | None = None
     parent_id: uuid.UUID | None = None
     sort_order: int = 0
 
 
 class MaterialIn(BaseModel):
     title: str = Field(min_length=2, max_length=200)
+    title_en: str | None = None
     slug: str | None = None
     category_id: uuid.UUID
     summary: str = ""
+    summary_en: str | None = None
     content_outline: str = ""
+    content_outline_en: str | None = None
     body_html: str = ""
+    body_html_en: str | None = None
     tag_names: list[str] = []
     is_featured: bool = False
 
@@ -298,7 +304,7 @@ async def list_materials(
     if status:
         stmt = stmt.where(Material.status == status)
     if q:
-        stmt = stmt.where(Material.title.ilike(f"%{q}%"))
+        stmt = stmt.where(or_(Material.title.ilike(f"%{q}%"), Material.title_en.ilike(f"%{q}%")))
     rows = (await db.scalars(stmt.limit(200))).all()
     return {
         "items": [
@@ -327,9 +333,13 @@ async def create_material(body: MaterialIn, admin: Admin = Depends(content), db:
         created_by=admin.id,
         slug=await _unique_slug(db, Material, body.slug or body.title),
         title=body.title.strip(),
+        title_en=(body.title_en or "").strip(),
         summary=body.summary.strip(),
+        summary_en=(body.summary_en or "").strip(),
         content_outline=body.content_outline.strip(),
+        content_outline_en=(body.content_outline_en or "").strip(),
         body_html=sanitize_html(body.body_html),
+        body_html_en=sanitize_html(body.body_html_en or ""),
         is_featured=body.is_featured,
         status="draft",
     )
@@ -354,11 +364,15 @@ async def get_material(material_id: uuid.UUID, admin: Admin = Depends(content), 
     return {
         "id": str(material.id),
         "title": material.title,
+        "title_en": material.title_en,
         "slug": material.slug,
         "category_id": str(material.category_id),
         "summary": material.summary,
+        "summary_en": material.summary_en,
         "content_outline": material.content_outline,
+        "content_outline_en": material.content_outline_en,
         "body_html": material.body_html,
+        "body_html_en": material.body_html_en,
         "status": material.status,
         "is_featured": material.is_featured,
         "cover_file_id": str(material.cover_file_id) if material.cover_file_id else None,
@@ -391,6 +405,14 @@ async def update_material(
     material.summary = body.summary.strip()
     material.content_outline = body.content_outline.strip()
     material.body_html = sanitize_html(body.body_html)
+    if body.title_en is not None:
+        material.title_en = body.title_en.strip()
+    if body.summary_en is not None:
+        material.summary_en = body.summary_en.strip()
+    if body.content_outline_en is not None:
+        material.content_outline_en = body.content_outline_en.strip()
+    if body.body_html_en is not None:
+        material.body_html_en = sanitize_html(body.body_html_en)
     material.is_featured = body.is_featured
     material.updated_at = utcnow()
     await _set_tags(db, material.id, body.tag_names)
@@ -445,9 +467,13 @@ async def duplicate(material_id: uuid.UUID, admin: Admin = Depends(content), db:
         created_by=admin.id,
         slug=await _unique_slug(db, Material, f"{source.slug}-copy"),
         title=f"{source.title} (копия)"[:200],
+        title_en=source.title_en,
         summary=source.summary,
+        summary_en=source.summary_en,
         content_outline=source.content_outline,
+        content_outline_en=source.content_outline_en,
         body_html=source.body_html,
+        body_html_en=source.body_html_en,
         status="draft",
         is_featured=False,
     )
@@ -547,7 +573,9 @@ async def list_categories(admin: Admin = Depends(content), db: AsyncSession = De
                 "parent_id": str(row.parent_id) if row.parent_id else None,
                 "slug": row.slug,
                 "title": row.title,
+                "title_en": row.title_en,
                 "description": row.description,
+                "description_en": row.description_en,
                 "sort_order": row.sort_order,
                 "is_archived": row.is_archived,
             }
@@ -562,7 +590,9 @@ async def create_category(body: CategoryIn, admin: Admin = Depends(content), db:
         parent_id=body.parent_id,
         slug=await _unique_slug(db, Category, body.slug or body.title),
         title=body.title.strip(),
+        title_en=(body.title_en or "").strip(),
         description=body.description.strip(),
+        description_en=(body.description_en or "").strip(),
         sort_order=body.sort_order,
     )
     db.add(row)
@@ -586,6 +616,10 @@ async def update_category(
     row.title = body.title.strip()
     row.slug = await _unique_slug(db, Category, body.slug or body.title, row.id)
     row.description = body.description.strip()
+    if body.title_en is not None:
+        row.title_en = body.title_en.strip()
+    if body.description_en is not None:
+        row.description_en = body.description_en.strip()
     row.parent_id = body.parent_id
     row.sort_order = body.sort_order
     row.updated_at = utcnow()

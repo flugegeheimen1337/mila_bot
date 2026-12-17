@@ -5,13 +5,13 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect } from "react";
 
-export function RichEditor({ value, onChange }: { value: string; onChange: (html: string) => void }) {
+export function RichEditor({ value, onChange, placeholder = "Полный текст разбора" }: { value: string; onChange: (html: string) => void; placeholder?: string }) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [2, 3] } }),
       Link.configure({ openOnClick: false }),
       Image,
-      Placeholder.configure({ placeholder: "Полный текст разбора" }),
+      Placeholder.configure({ placeholder }),
     ],
     content: value,
     onUpdate: ({ editor: current }) => onChange(current.getHTML()),
