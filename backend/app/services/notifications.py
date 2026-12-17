@@ -8,6 +8,7 @@ Each event has a dedupe key, so a retry cannot send it twice.
 import logging
 import re
 from html import escape
+from html.parser import HTMLParser
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -26,13 +27,85 @@ _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 CAPTION_LIMIT = 1024
 
 
-def render_template(body: str, values: dict) -> str:
-    safe = {key: escape(str(val)) for key, val in values.items()}
+class _TelegramHTML(HTMLParser):
+    """Keep Telegram inline formatting and escape everything else."""
+
+    _TAGS = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u", "ins": "u", "s": "s", "strike": "s", "del": "s"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.stack: list[str] = []
+        self.skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag in {"script", "style"}:
+            self.skip += 1
+            return
+        if self.skip:
+            return
+        if tag == "br":
+            self.parts.append("\n")
+            return
+        if tag in {"p", "div"} and self.parts and not self.parts[-1].endswith("\n"):
+            self.parts.append("\n")
+        mapped = self._TAGS.get(tag)
+        if mapped:
+            self.stack.append(mapped)
+            self.parts.append(f"<{mapped}>")
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in {"script", "style"} and self.skip:
+            self.skip -= 1
+            return
+        if self.skip:
+            return
+        if tag in {"p", "div"} and (not self.parts or not self.parts[-1].endswith("\n")):
+            self.parts.append("\n")
+        mapped = self._TAGS.get(tag)
+        if mapped and mapped in self.stack:
+            while self.stack:
+                current = self.stack.pop()
+                self.parts.append(f"</{current}>")
+                if current == mapped:
+                    break
+
+    def handle_data(self, data: str) -> None:
+        if self.skip or not data:
+            return
+        self.parts.append(escape(data))
+
+    def result(self) -> str:
+        while self.stack:
+            self.parts.append(f"</{self.stack.pop()}>")
+        return "".join(self.parts).strip()
+
+
+def telegram_html(text: str) -> str:
+    parser = _TelegramHTML()
+    parser.feed(text or "")
+    parser.close()
+    return parser.result()
+
+
+def render_template(body: str, values: dict, *, raw_keys: frozenset[str] = frozenset()) -> str:
+    safe = {key: str(val) if key in raw_keys else escape(str(val)) for key, val in values.items()}
 
     def replace(match: re.Match[str]) -> str:
         return safe.get(match.group(1), match.group(0))
 
     return _PLACEHOLDER.sub(replace, body)
+
+
+def render_notice(template_code: str, body: str, values: dict) -> str:
+    prepared = dict(values)
+    raw: set[str] = set()
+    if template_code == "broadcast_manual" and "message" in prepared:
+        prepared["message"] = telegram_html(str(prepared["message"]))
+        raw.add("message")
+    return render_template(body, prepared, raw_keys=frozenset(raw))
 
 
 def broadcast_requests(chat_id: int, text: str, media: list[dict]) -> list[tuple[str, dict]]:
@@ -121,7 +194,7 @@ async def deliver_pending(session: AsyncSession, sender, limit: int = 30) -> int
             job.last_error = "template_or_user_missing"
             continue
         payload = job.payload or {}
-        text = render_template(template.body, payload.get("values", {}))
+        text = render_notice(template.code, template.body, payload.get("values", {}))
         media = payload.get("media") or []
         job.attempts += 1
         try:
