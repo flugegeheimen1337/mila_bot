@@ -1,4 +1,4 @@
-from app.content.legal_documents import LEGAL, is_placeholder
+from app.content.legal_documents import LEGAL, is_placeholder, needs_legal_refresh
 from app.services.sanitize import sanitize_html
 
 
@@ -16,8 +16,13 @@ def test_customer_legal_texts_keep_wording_and_links():
     assert 'href="https://yookassa.ru/"' in privacy
     assert "yookassa.ru/)" not in privacy
     assert "Добровольная обратная связь" in consent
+    assert "сервер в Германии" in privacy
+    assert "не осуществляет трансграничную передачу" not in privacy
+    assert "сервер в Германии" in consent
     assert is_placeholder("<p>Текст оферты будет добавлен администратором.</p>")
-    assert not is_placeholder(offer)
+    assert needs_legal_refresh("<p>Текст оферты будет добавлен администратором.</p>")
+    assert needs_legal_refresh("<p>1.1. Уже опубликованный текст без строки редакции.</p>")
+    assert not needs_legal_refresh(offer)
     for document in (offer, privacy, consent):
         cleaned = sanitize_html(document)
         assert "Редакция 1.0" in cleaned

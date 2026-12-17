@@ -2,7 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.content.legal_documents import LEGAL, is_placeholder
+from app.content.legal_documents import LEGAL, needs_legal_refresh
 from app.core.config import get_settings
 from app.models import AppSetting
 from app.services.timeutil import utcnow
@@ -58,7 +58,7 @@ async def ensure_customer_content(session: AsyncSession) -> None:
             session.add(AppSetting(key=key, value=value, updated_at=utcnow()))
             continue
         current = row.value or {}
-        if is_placeholder(current.get("html")):
+        if needs_legal_refresh(current.get("html")):
             row.value = value
             row.updated_at = utcnow()
     contact = await session.get(AppSetting, "support_contact")
