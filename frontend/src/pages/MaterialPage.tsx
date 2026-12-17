@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { useI18n } from "../i18n";
 import { ApiError, api } from "../lib/api";
 import { creditsLabel } from "../lib/format";
+import { pickText } from "../lib/text";
 import type { MaterialDetail } from "../types";
 
 function splitSections(html: string) {
@@ -60,7 +61,13 @@ export function MaterialPage() {
   if (material.isLoading) return <main className="screen"><div className="skeleton" style={{ height: 280 }} /></main>;
   if (material.isError || !material.data) return <main className="screen"><div className="error-box">{t.materialUnavailable}</div></main>;
   const item = material.data;
-  const sections = splitSections(item.body_html || "");
+  const title = pickText(lang, item.title, item.title_en);
+  const summary = pickText(lang, item.summary, item.summary_en);
+  const outline = pickText(lang, item.content_outline, item.content_outline_en);
+  const body = pickText(lang, item.body_html, item.body_html_en);
+  const categoryTitle = item.category ? pickText(lang, item.category.title, item.category.title_en) : "";
+  const showingRussian = lang === "en" && (!item.title_en.trim() || !item.summary_en.trim() || (item.has_access && !item.body_html_en?.trim()));
+  const sections = splitSections(body);
   const active = sections.find((section) => section.id === tab);
 
   return (
@@ -69,9 +76,10 @@ export function MaterialPage() {
         {item.cover_url ? <img src={item.cover_url} alt="" /> : <div className="cover" style={{ height: 280 }} />}
         {item.has_access && <span className="badge">{t.materialOpen}</span>}
       </div>
-      <h1>{item.title}</h1>
-      <p className="muted">{item.category?.title}</p>
-      {item.content_outline && <p className="lede">{item.content_outline}</p>}
+      <h1>{title}</h1>
+      <p className="muted">{categoryTitle}</p>
+      {showingRussian && <p className="muted">{t.cardOriginal}</p>}
+      {outline && <p className="lede">{outline}</p>}
       {item.has_access && (
         <div className="chips material-tabs">
           <button type="button" className={tab === "about" ? "chip active" : "chip"} onClick={() => setTab("about")}>{t.about}</button>
@@ -85,13 +93,13 @@ export function MaterialPage() {
       {(tab === "about" || !item.has_access) && (
         <section className="callout">
           <h2 style={{ marginTop: 0 }}>{t.aboutMaterial}</h2>
-          <p>{item.summary}</p>
+          <p>{summary}</p>
         </section>
       )}
       {item.has_access && active && (
         <article className="article" dangerouslySetInnerHTML={{ __html: active.html }} />
       )}
-      {item.has_access && item.gallery.length > 0 && !item.body_html?.includes("<img") && (
+      {item.has_access && item.gallery.length > 0 && !body.includes("<img") && (
         <div className="gallery" style={{ marginTop: 16 }}>
           {item.gallery.map((file) =>
             file.kind === "video" ? (

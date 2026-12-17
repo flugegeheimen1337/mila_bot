@@ -5,6 +5,7 @@ import { useAuth, useTheme } from "../auth";
 import { documentTitle, useI18n } from "../i18n";
 import { api } from "../lib/api";
 import { creditsLabel, formatDate, formatMoney } from "../lib/format";
+import { pickText } from "../lib/text";
 import type { Order } from "../types";
 
 export function ProfilePage() {
@@ -99,17 +100,17 @@ function Orders() {
 }
 
 function Favorites() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const favorites = useQuery({
     queryKey: ["favorites"],
-    queryFn: () => api<{ items: { id: string; title: string }[] }>("/api/favorites"),
+    queryFn: () => api<{ items: { id: string; title: string; title_en?: string }[] }>("/api/favorites"),
   });
   return (
     <section>
       <h1>{t.favorites}</h1>
       <div className="list">
         {favorites.data?.items.map((item) => (
-          <Link key={item.id} to={`/material/${item.id}`} className="row"><span /><strong>{item.title}</strong><span>›</span></Link>
+          <Link key={item.id} to={`/material/${item.id}`} className="row"><span /><strong>{pickText(lang, item.title, item.title_en)}</strong><span>›</span></Link>
         ))}
         {favorites.data?.items.length === 0 && <div className="empty">{t.favoritesEmpty}</div>}
       </div>

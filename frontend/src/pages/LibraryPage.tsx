@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
+import { pickText } from "../lib/text";
 import type { MaterialCard, Page } from "../types";
 
 export function LibraryPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [q, setQ] = useState("");
   const library = useQuery({
     queryKey: ["library", q],
@@ -27,8 +28,8 @@ export function LibraryPage() {
           <Link key={item.id} to={`/material/${item.id}`} className="row">
             {item.cover_url ? <img className="thumb" src={item.cover_url} alt="" /> : <div className="thumb" />}
             <span>
-              <strong>{item.title}</strong>
-              <small style={{ display: "block" }}>{item.category?.title}</small>
+              <strong>{pickText(lang, item.title, item.title_en)}</strong>
+              <small style={{ display: "block" }}>{item.category ? pickText(lang, item.category.title, item.category.title_en) : ""}</small>
             </span>
             <span>›</span>
           </Link>

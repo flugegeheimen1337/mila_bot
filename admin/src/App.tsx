@@ -12,9 +12,13 @@ type Material = {
   slug: string;
   status: string;
   summary: string;
+  summary_en: string;
   category_id: string;
   content_outline: string;
+  content_outline_en: string;
   body_html: string;
+  body_html_en: string;
+  title_en: string;
   is_featured: boolean;
   tag_names: string[];
   media: { id: string; file_id: string; kind: string; caption: string; url: string }[];
@@ -320,8 +324,12 @@ function MaterialEditor() {
         title: current?.title,
         category_id: current?.category_id,
         summary: current?.summary,
+        summary_en: current?.summary_en || "",
         content_outline: current?.content_outline,
+        content_outline_en: current?.content_outline_en || "",
         body_html: current?.body_html,
+        body_html_en: current?.body_html_en || "",
+        title_en: current?.title_en || "",
         tag_names: current?.tag_names || [],
         is_featured: current?.is_featured,
       }),
@@ -363,6 +371,7 @@ function MaterialEditor() {
         <span>{current.status}</span>
       </header>
       <label>Название<input value={current.title} onChange={(event) => patch({ title: event.target.value })} /></label>
+      <label>Название на английском<input value={current.title_en || ""} onChange={(event) => patch({ title_en: event.target.value })} /></label>
       <label>Категория
         <select value={current.category_id} onChange={(event) => patch({ category_id: event.target.value })}>
           {categories.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -371,13 +380,21 @@ function MaterialEditor() {
       <label>Краткое описание, 300–500 знаков ({current.summary.length})
         <textarea value={current.summary} onChange={(event) => patch({ summary: event.target.value })} />
       </label>
+      <label>Краткое описание на английском
+        <textarea value={current.summary_en || ""} onChange={(event) => patch({ summary_en: event.target.value })} />
+      </label>
       <label>Что входит в разбор
         <textarea value={current.content_outline} onChange={(event) => patch({ content_outline: event.target.value })} />
+      </label>
+      <label>Что входит в разбор, на английском
+        <textarea value={current.content_outline_en || ""} onChange={(event) => patch({ content_outline_en: event.target.value })} />
       </label>
       <label>Теги через запятую
         <input value={(current.tag_names || []).join(", ")} onChange={(event) => patch({ tag_names: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) })} />
       </label>
       <RichEditor value={current.body_html} onChange={(html) => patch({ body_html: html })} />
+      <label>Текст на английском</label>
+      <RichEditor value={current.body_html_en || ""} onChange={(html) => patch({ body_html_en: html })} placeholder="English text of the case" />
       <div
         className="drop"
         onDragOver={(event) => event.preventDefault()}

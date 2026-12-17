@@ -99,8 +99,11 @@ def material_card(material: Material, category: Category | None, tags: list, has
         "id": str(material.id),
         "slug": material.slug,
         "title": material.title,
+        "title_en": material.title_en,
         "summary": material.summary,
+        "summary_en": material.summary_en,
         "content_outline": material.content_outline,
+        "content_outline_en": material.content_outline_en,
         "status": material.status,
         "is_featured": material.is_featured,
         "published_at": iso(published),
@@ -109,7 +112,12 @@ def material_card(material: Material, category: Category | None, tags: list, has
         "cover_url": f"/api/media/{material.cover_file_id}" if material.cover_file_id else None,
         "category": None
         if category is None
-        else {"id": str(category.id), "slug": category.slug, "title": category.title},
+        else {
+            "id": str(category.id),
+            "slug": category.slug,
+            "title": category.title,
+            "title_en": category.title_en,
+        },
         "tags": tags,
     }
 

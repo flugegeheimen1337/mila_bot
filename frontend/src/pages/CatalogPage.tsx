@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import { useI18n } from "../i18n";
 import { api } from "../lib/api";
+import { pickText } from "../lib/text";
 import type { Category, MaterialCard, Page } from "../types";
 
 export function CatalogPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { slug } = useParams();
   const [params, setParams] = useSearchParams();
   const initial = params.get("q") || "";
@@ -45,7 +46,7 @@ export function CatalogPage() {
         <Link className={`chip ${slug ? "" : "active"}`} to="/catalog">{t.allTopics}</Link>
         {roots.map((item) => (
           <Link key={item.id} className={`chip ${slug === item.slug ? "active" : ""}`} to={`/catalog/${item.slug}`}>
-            {item.title}
+            {pickText(lang, item.title, item.title_en)}
           </Link>
         ))}
       </div>
@@ -54,10 +55,10 @@ export function CatalogPage() {
         <div className="list">
           {roots.map((item) => (
             <Link key={item.id} to={`/catalog/${item.slug}`} className="row">
-              <div className="thumb thumb-mark" aria-hidden="true">{item.title.trim().slice(0, 1)}</div>
+              <div className="thumb thumb-mark" aria-hidden="true">{pickText(lang, item.title, item.title_en).trim().slice(0, 1)}</div>
               <span>
-                <strong>{item.title}</strong>
-                <small style={{ display: "block" }}>{item.description}</small>
+                <strong>{pickText(lang, item.title, item.title_en)}</strong>
+                <small style={{ display: "block" }}>{pickText(lang, item.description, item.description_en)}</small>
               </span>
               <span>›</span>
             </Link>
@@ -69,10 +70,10 @@ export function CatalogPage() {
           {materials.data?.items.length === 0 && <div className="empty">{t.nothingFound}</div>}
           {materials.data?.items.map((item) => (
             <Link key={item.id} to={`/material/${item.id}`} className="row">
-              {item.cover_url ? <img className="thumb" src={item.cover_url} alt="" /> : <div className="thumb thumb-mark" aria-hidden="true">{item.title.trim().slice(0, 1)}</div>}
+              {item.cover_url ? <img className="thumb" src={item.cover_url} alt="" /> : <div className="thumb thumb-mark" aria-hidden="true">{pickText(lang, item.title, item.title_en).trim().slice(0, 1)}</div>}
               <span>
-                <strong>{item.title}</strong>
-                <small style={{ display: "block" }}>{item.has_access ? t.inLibrary : item.category?.title}</small>
+                <strong>{pickText(lang, item.title, item.title_en)}</strong>
+                <small style={{ display: "block" }}>{item.has_access ? t.inLibrary : item.category ? pickText(lang, item.category.title, item.category.title_en) : ""}</small>
               </span>
               <span>›</span>
             </Link>

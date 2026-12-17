@@ -179,7 +179,7 @@ async def favorites(user=Depends(current_user), db: AsyncSession = Depends(get_d
             .order_by(UserFavorite.created_at.desc())
         )
     ).all()
-    return {"items": [{"id": str(row.id), "title": row.title, "slug": row.slug} for row in rows]}
+    return {"items": [{"id": str(row.id), "title": row.title, "title_en": row.title_en, "slug": row.slug} for row in rows]}
 
 
 @router.post("/favorites/{material_id}")
