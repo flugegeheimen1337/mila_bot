@@ -25,7 +25,7 @@ from app.models import (
 from app.payments.service import confirm_mock, create_order
 from app.services.auth_service import upsert_telegram_user
 from app.services.balance import expire_due_packages, open_material
-from app.services.settings_store import DEFAULTS
+from app.services.settings_store import DEFAULTS, ensure_customer_content
 from app.services.slug import slugify
 from app.services.timeutil import utcnow
 from app.storage.service import StorageService
@@ -190,7 +190,8 @@ async def bootstrap(session) -> None:
             session.add(NotificationTemplate(code=code, title=title, body=body))
     for key, value in DEFAULTS.items():
         if await session.get(AppSetting, key) is None:
-            session.add(AppSetting(key=key, value=value))
+            session.add(AppSetting(key=key, value=value, updated_at=utcnow()))
+    await ensure_customer_content(session)
     if await session.scalar(select(Category.id)) is None:
         for index, (title, slug, description) in enumerate(CATALOG):
             session.add(Category(title=title, slug=slug, description=description, sort_order=index))
