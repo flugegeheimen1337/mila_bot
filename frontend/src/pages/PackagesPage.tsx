@@ -29,6 +29,7 @@ export function PackagesPage() {
         insideTelegram,
         starsEnabled: Boolean(settings?.features.stars),
         yookassaEnabled: Boolean(settings?.features.yookassa),
+        payhotEnabled: Boolean(settings?.features.payhot),
         mockEnabled: Boolean(settings?.features.mock_payments),
         priceXtr: current?.price_xtr || 0,
       }),
@@ -36,6 +37,19 @@ export function PackagesPage() {
   );
   const [method, setMethod] = useState(methods[0]?.id || "");
   const chosen = methods.find((item) => item.id === method) || methods[0];
+  const packageIds = offers.data?.items.map((item) => item.id).join(",") || "";
+  const quotes = useQuery({
+    queryKey: ["payhot-quotes", packageIds],
+    enabled: Boolean(settings?.features.payhot && packageIds),
+    queryFn: async () => {
+      const items = offers.data?.items || [];
+      const rows = await Promise.all(
+        items.map((item) => api<{ amount_minor: number; currency: string }>(`/api/payments/payhot/quote?package_id=${item.id}`)),
+      );
+      return Object.fromEntries(items.map((item, index) => [item.id, rows[index]]));
+    },
+  });
+  const quote = current ? quotes.data?.[current.id] : undefined;
 
   const buy = useMutation({
     mutationFn: async () => {
@@ -74,7 +88,11 @@ export function PackagesPage() {
   const price = current
     ? chosen?.provider === "stars"
       ? formatMoney(current.price_xtr, "XTR")
-      : formatMoney(current.price_rub_kopecks, "RUB")
+      : chosen?.provider === "payhot"
+        ? quote
+          ? formatMoney(quote.amount_minor, "EUR")
+          : ""
+        : formatMoney(current.price_rub_kopecks, "RUB")
     : "";
 
   return (
@@ -94,7 +112,7 @@ export function PackagesPage() {
               <small className="muted" style={{ display: "block" }}>{t.accessFor} {monthsLabel(item.duration_months, lang)}</small>
               {item.is_recommended && <span className="recommend">{t.recommended}</span>}
             </span>
-            <span className="price">{chosen?.provider === "stars" ? formatMoney(item.price_xtr, "XTR") : formatMoney(item.price_rub_kopecks, "RUB")}</span>
+            <span className="price">{chosen?.provider === "stars" ? formatMoney(item.price_xtr, "XTR") : chosen?.provider === "payhot" && quotes.data?.[item.id] ? formatMoney(quotes.data[item.id].amount_minor, "EUR") : formatMoney(item.price_rub_kopecks, "RUB")}</span>
           </button>
         ))}
       </div>
@@ -104,12 +122,14 @@ export function PackagesPage() {
         {methods.map((item) => (
           <button key={item.id} className={`offer ${chosen?.id === item.id ? "selected" : ""}`} onClick={() => setMethod(item.id)}>
             <span>{chosen?.id === item.id ? "●" : "○"}</span>
-            <span>{item.id === "card" ? t.payCard : item.id === "sbp" ? t.paySbp : item.id === "mock" ? t.payMock : item.label}</span>
+            <span>{item.id === "card" ? t.payCard : item.id === "sbp" ? t.paySbp : item.id === "foreign" ? t.payForeign : item.id === "applepay" ? t.payApple : item.id === "googlepay" ? t.payGoogle : item.id === "mock" ? t.payMock : item.label}</span>
             <span />
           </button>
         ))}
       </div>
       {chosen?.id === "card" && <p className="muted">{t.mirNote}</p>}
+      {chosen?.provider === "payhot" && <p className="muted">{t.payhotNote}</p>}
+      {chosen?.provider === "payhot" && quotes.isError && <p className="error-box">{quotes.error instanceof Error ? quotes.error.message : t.payDown}</p>}
       {chosen?.provider === "yookassa" && (
         <label className="email-field">
           <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" required placeholder={t.emailReceipt} aria-label={t.emailReceipt} />
@@ -120,7 +140,7 @@ export function PackagesPage() {
       <div className="sticky-action">
         <button
           className="btn-primary"
-          disabled={!current || !chosen || buy.isPending || (chosen?.provider === "yookassa" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))}
+          disabled={!current || !chosen || buy.isPending || (chosen?.provider === "yookassa" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) || (chosen?.provider === "payhot" && !quote)}
           onClick={() => buy.mutate()}
         >
           {buy.isPending ? t.creatingInvoice : `${t.pay} ${price}`}

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     yookassa_shop_id: str = ""
     yookassa_secret_key: str = ""
     yookassa_enabled: bool = False
+    payhot_api_key: str = ""
+    payhot_webhook_secret: str = ""
+    payhot_enabled: bool = False
     stars_enabled: bool = False
     mock_payments_enabled: bool = True
     storage_path: str = "./var/storage"

@@ -36,7 +36,9 @@ export function PayReturnPage() {
     queryKey: ["yookassa-sync", orderId],
     enabled: Boolean(orderId),
     queryFn: async () => {
-      const result = await api<{ status: string }>(`/api/payments/yookassa/sync?order_id=${orderId}`, { method: "POST" });
+      const current = await api<Order>(`/api/orders/${orderId}`);
+      const path = current.provider === "payhot" ? "/api/payments/payhot/sync" : "/api/payments/yookassa/sync";
+      const result = await api<{ status: string }>(`${path}?order_id=${orderId}`, { method: "POST" });
       await refresh();
       return result;
     },

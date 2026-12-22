@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import Order, Payment, PaymentEvent, Refund, User, UserPackage
+from app.payments.payhot import PAYHOT_METHODS, PayHotClient, eur_rub_rate, rub_kopecks_to_eur_cents
 from app.payments.providers import StarsClient, YooKassaClient
 from app.services.balance import grant_package, refund_package_credits, sum_balance
 from app.services.money import rub_kopecks_to_value, rub_value_to_kopecks
@@ -26,6 +27,7 @@ async def create_order(
     email: str | None,
     yookassa: YooKassaClient | None = None,
     stars: StarsClient | None = None,
+    payhot: PayHotClient | None = None,
 ) -> tuple[Order, Payment]:
     settings = get_settings()
     if user.is_blocked or user.is_erased:
@@ -48,6 +50,13 @@ async def create_order(
             raise AppError("provider_disabled", "Оплата Stars сейчас недоступна", 409)
         amount = template.price_xtr
         currency = "XTR"
+    elif provider == "payhot":
+        if not (settings.payhot_enabled and settings.payhot_api_key):
+            raise AppError("provider_disabled", "Зарубежная оплата сейчас недоступна", 409)
+        if method not in PAYHOT_METHODS:
+            raise AppError("method_unknown", "Этот способ зарубежной оплаты недоступен", 422)
+        amount = rub_kopecks_to_eur_cents(template.price_rub_kopecks, await eur_rub_rate())
+        currency = "EUR"
     else:
         raise AppError("provider_unknown", "Неизвестный способ оплаты", 400)
 
@@ -102,6 +111,17 @@ async def create_order(
             idempotence_key=str(order.id),
             method=method,
             receipt=receipt,
+        )
+        payment.provider_payment_id = created["id"]
+        payment.confirmation_url = created["confirmation_url"]
+    elif provider == "payhot":
+        client = payhot or PayHotClient(settings.payhot_api_key)
+        created = await client.create_payment(
+            order_id=str(order.id),
+            customer_id=str(user.id),
+            amount_minor=amount,
+            method=method or "",
+            return_url=f"{settings.app_public_url}/pay/return?order_id={order.id}",
         )
         payment.provider_payment_id = created["id"]
         payment.confirmation_url = created["confirmation_url"]
@@ -289,6 +309,44 @@ async def apply_remote_payment(session: AsyncSession, order: Order, remote: dict
     return "ignored"
 
 
+async def apply_payhot_payment(session: AsyncSession, order: Order, remote: dict) -> str:
+    if not _payhot_matches(order, remote):
+        raise AppError("amount_mismatch", "Сумма или валюта платежа не совпадает с заказом", 409)
+    status = remote.get("status")
+    event_key = f"payhot:{remote.get('id')}:{status}"
+    if status == "succeeded":
+        return await fulfill_paid_order(
+            session,
+            order_id=order.id,
+            amount_minor=order.amount_minor,
+            currency=order.currency,
+            provider="payhot",
+            provider_payment_id=str(remote.get("id")),
+            telegram_payment_charge_id=None,
+            event_key=event_key,
+            event_type="payment.succeeded",
+            payload={"id": remote.get("id"), "status": status},
+        )
+    if status in {"failed", "cancelled", "canceled"}:
+        return await mark_order_canceled(
+            session,
+            order_id=order.id,
+            provider="payhot",
+            event_key=event_key,
+            payload={"id": remote.get("id"), "status": status},
+        )
+    await _event(session, order, None, "payhot", event_key, str(status), "ignored", {"status": status})
+    return "pending" if order.status == "pending" else "ignored"
+
+
+def _payhot_matches(order: Order, remote: dict) -> bool:
+    return (
+        remote.get("currency") == order.currency == "EUR"
+        and remote.get("amount_minor") == order.amount_minor
+        and str(remote.get("merchant_order_reference")) == str(order.id)
+    )
+
+
 def _remote_matches(order: Order, remote: dict) -> bool:
     amount = remote.get("amount") or {}
     try:
@@ -369,6 +427,12 @@ async def refund_order(
         if not settings.allow_mock_payments:
             raise AppError("not_found", "Не найдено", 404)
         provider_refund_id = f"mock_refund_{payment.id}"
+    elif order.provider == "payhot":
+        raise AppError(
+            "refund_in_cabinet",
+            "Деньги по зарубежной оплате возвращаются в кабинете PayHot. После этого скорректируйте баланс отдельно.",
+            409,
+        )
     else:
         raise AppError("provider_unknown", "Возврат для этого провайдера не настроен", 409)
 

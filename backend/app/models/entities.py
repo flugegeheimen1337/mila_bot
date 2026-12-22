@@ -247,7 +247,7 @@ class Order(Base):
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'paid', 'failed', 'canceled', 'refunded')", name="status"),
         CheckConstraint("amount_minor > 0", name="amount_positive"),
-        CheckConstraint("currency IN ('RUB', 'XTR')", name="currency"),
+        CheckConstraint("currency IN ('RUB', 'XTR', 'EUR')", name="currency"),
         Index("ix_orders_user_created", "user_id", "created_at"),
     )
 

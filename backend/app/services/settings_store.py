@@ -112,6 +112,7 @@ async def public_settings(session: AsyncSession) -> dict:
             "mock_payments": settings.allow_mock_payments,
             "stars": settings.stars_enabled and bool(settings.bot_token),
             "yookassa": settings.yookassa_enabled and bool(settings.yookassa_shop_id and settings.yookassa_secret_key),
+            "payhot": settings.payhot_enabled and bool(settings.payhot_api_key),
             "dev_login": settings.allow_dev_login,
         },
         "documents": [

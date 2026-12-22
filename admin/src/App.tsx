@@ -63,6 +63,7 @@ function statusPill(status: string) {
 function money(amountMinor: number, currency: string) {
   if (currency === "RUB") return `${(amountMinor / 100).toLocaleString("ru-RU")} ₽`;
   if (currency === "XTR") return `${amountMinor.toLocaleString("ru-RU")} Stars`;
+  if (currency === "EUR") return `${(amountMinor / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
   return `${amountMinor.toLocaleString("ru-RU")} ${currency}`;
 }
 

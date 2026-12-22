@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import current_user, get_stars_client, get_yookassa_client, limit_write
+from app.api.deps import current_user, get_payhot_client, get_stars_client, get_yookassa_client, limit_write
 from app.api.present import material_card, order_brief, package_template, tags_for, user_package
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -19,7 +19,9 @@ from app.models import (
     UserFavorite,
     UserLibrary,
 )
-from app.payments.service import apply_remote_payment, confirm_mock, create_order
+from app.payments.payhot import eur_rub_rate, rub_kopecks_to_eur_cents
+from app.payments.service import apply_payhot_payment, apply_remote_payment, confirm_mock, create_order
+from app.core.config import get_settings
 from app.services.balance import expire_due_packages, open_material
 from app.services.catalog import apply_search, apply_sort
 from app.services.timeutil import utcnow
@@ -29,8 +31,8 @@ router = APIRouter(tags=["commerce"])
 
 class OrderIn(BaseModel):
     package_id: uuid.UUID
-    provider: str = Field(pattern="^(mock|yookassa|stars)$")
-    method: str | None = Field(default=None, pattern="^(bank_card|sbp)$")
+    provider: str = Field(pattern="^(mock|yookassa|stars|payhot)$")
+    method: str | None = Field(default=None, pattern="^(bank_card|sbp|card|applepay|googlepay)$")
     email: str | None = None
 
 
@@ -57,6 +59,7 @@ async def post_order(
     db: AsyncSession = Depends(get_db),
     yookassa=Depends(get_yookassa_client),
     stars=Depends(get_stars_client),
+    payhot=Depends(get_payhot_client),
 ):
     template = await db.get(PackageTemplate, body.package_id)
     if template is None:
@@ -73,6 +76,7 @@ async def post_order(
         email=email,
         yookassa=yookassa,
         stars=stars,
+        payhot=payhot,
     )
     return order_brief(order, payment)
 
@@ -100,6 +104,45 @@ async def my_order(order_id: uuid.UUID, user=Depends(current_user), db: AsyncSes
 async def mock_confirm(payment_id: uuid.UUID, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
     result = await confirm_mock(db, payment_id, user)
     return {"status": result}
+
+
+@router.get("/payments/payhot/quote")
+async def payhot_quote(package_id: uuid.UUID, user=Depends(current_user), db: AsyncSession = Depends(get_db)):
+    settings = get_settings()
+    if not (settings.payhot_enabled and settings.payhot_api_key):
+        raise AppError("provider_disabled", "Зарубежная оплата сейчас недоступна", 409)
+    template = await db.get(PackageTemplate, package_id)
+    if template is None or not template.is_active:
+        raise AppError("not_found", "Пакет не найден", 404)
+    rate = await eur_rub_rate()
+    amount = rub_kopecks_to_eur_cents(template.price_rub_kopecks, rate)
+    return {"amount_minor": amount, "currency": "EUR", "rate": str(rate)}
+
+
+@router.post("/payments/payhot/sync")
+async def payhot_sync(
+    order_id: uuid.UUID,
+    user=Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+    payhot=Depends(get_payhot_client),
+):
+    """Return URL. The redirect is not proof; the payment is read from PayHot."""
+
+    order = await _own_order(db, user.id, order_id)
+    if order.provider != "payhot":
+        raise AppError("provider_mismatch", "Это не платёж PayHot", 409)
+    payment = await db.scalar(select(Payment).where(Payment.order_id == order.id))
+    if payment is None or not payment.provider_payment_id:
+        raise AppError("payment_missing", "Платёж ещё не создан", 409)
+    remote = await payhot.get_payment(payment.provider_payment_id)
+    try:
+        result = await apply_payhot_payment(db, order, remote)
+    except AppError as exc:
+        if exc.code == "amount_mismatch":
+            await _reject_amount(db, order, remote, "payhot")
+            return {"status": "rejected"}
+        raise
+    return {"status": result, "order_status": order.status}
 
 
 @router.post("/payments/yookassa/sync")
@@ -249,7 +292,7 @@ async def _own_order(db: AsyncSession, user_id, order_id: uuid.UUID) -> Order:
     return order
 
 
-async def _reject_amount(db, order, remote) -> None:
+async def _reject_amount(db, order, remote, provider: str = "yookassa") -> None:
     from app.models import PaymentEvent
 
     order_id = order.id
@@ -259,8 +302,8 @@ async def _reject_amount(db, order, remote) -> None:
     db.add(
         PaymentEvent(
             order_id=order_id,
-            provider="yookassa",
-            event_key=f"yookassa:{remote_id}:amount_mismatch",
+            provider=provider,
+            event_key=f"{provider}:{remote_id}:amount_mismatch",
             event_type="amount_mismatch",
             payload={"status": status},
             status="failed",
