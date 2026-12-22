@@ -15,6 +15,8 @@ REDACTED_KEYS = {
     "hash",
     "provider_token",
     "yookassa_secret_key",
+    "payhot_api_key",
+    "payhot_webhook_secret",
 }
 
 

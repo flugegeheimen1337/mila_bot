@@ -8,6 +8,7 @@ describe("payment methods", () => {
       insideTelegram: true,
       starsEnabled: false,
       yookassaEnabled: true,
+      payhotEnabled: false,
       mockEnabled: false,
       priceXtr: 0,
     });
@@ -19,6 +20,7 @@ describe("payment methods", () => {
       insideTelegram: true,
       starsEnabled: true,
       yookassaEnabled: true,
+      payhotEnabled: false,
       mockEnabled: false,
       priceXtr: 220,
     });
@@ -30,9 +32,22 @@ describe("payment methods", () => {
       insideTelegram: false,
       starsEnabled: true,
       yookassaEnabled: true,
+      payhotEnabled: false,
       mockEnabled: false,
       priceXtr: 220,
     });
     expect(methods.map((item) => item.id)).toEqual(["card", "sbp"]);
+  });
+
+  it("adds foreign cards and wallets beside the ruble checkout", () => {
+    const methods = paymentMethods({
+      insideTelegram: false,
+      starsEnabled: false,
+      yookassaEnabled: true,
+      payhotEnabled: true,
+      mockEnabled: false,
+      priceXtr: 0,
+    });
+    expect(methods.map((item) => item.id)).toEqual(["card", "sbp", "foreign", "applepay", "googlepay"]);
   });
 });

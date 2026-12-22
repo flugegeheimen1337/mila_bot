@@ -21,6 +21,14 @@ export function monthsLabel(count: number, lang: "ru" | "en" = "ru"): string {
 
 export function formatMoney(minor: number, currency: string): string {
   if (currency === "XTR") return `${minor} Stars`;
+  if (currency === "EUR") {
+    return new Intl.NumberFormat("ru-RU", {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(minor / 100);
+  }
   return new Intl.NumberFormat("ru-RU", {
     style: "currency",
     currency: "RUB",

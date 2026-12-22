@@ -11,6 +11,7 @@ export type PublicSettings = {
     mock_payments: boolean;
     stars: boolean;
     yookassa: boolean;
+    payhot: boolean;
     dev_login: boolean;
   };
   documents: { code: string; title: string }[];
